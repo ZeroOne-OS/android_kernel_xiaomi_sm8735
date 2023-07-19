@@ -1560,6 +1560,18 @@ PHONY += archheaders archscripts
 
 hdr-inst := -f $(srctree)/scripts/Makefile.headersinst obj
 
+# The ROM takes the headers of these external modules from here too
+ext-mod-dir := ../sm8735-modules
+ext-mod-dirs := \
+	$(ext-mod-dir)/qcom/opensource/audio-kernel \
+	$(ext-mod-dir)/qcom/opensource/dataipa/drivers/platform/msm \
+	$(ext-mod-dir)/qcom/opensource/display-drivers \
+	$(ext-mod-dir)/qcom/opensource/touch-drivers \
+	$(ext-mod-dir)/qcom/opensource/mm-sys-kernel/ubwcp \
+	$(ext-mod-dir)/qcom/opensource/securemsm-kernel/smmu-proxy \
+	$(ext-mod-dir)/qcom/opensource/video-kernel \
+	$(ext-mod-dir)/nxp/opensource/driver
+
 PHONY += headers
 headers: $(version_h) scripts_unifdef uapi-asm-generic archheaders
 ifdef HEADER_ARCH
@@ -1567,6 +1579,9 @@ ifdef HEADER_ARCH
 else
 	$(Q)$(MAKE) $(hdr-inst)=include/uapi
 	$(Q)$(MAKE) $(hdr-inst)=arch/$(SRCARCH)/include/uapi
+	$(Q)for d in $(ext-mod-dirs); do \
+		$(MAKE) $(hdr-inst)=$$d/include/uapi || exit 1; \
+	done
 endif
 
 ifdef CONFIG_HEADERS_INSTALL
