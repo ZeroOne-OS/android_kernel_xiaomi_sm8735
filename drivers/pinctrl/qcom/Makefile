@@ -69,6 +69,7 @@ obj-$(CONFIG_PINCTRL_X1E80100)	+= pinctrl-x1e80100.o
 ccflags-y += -I$(src)
 obj-$(CONFIG_PINCTRL_CANOE) += pinctrl-canoe.o
 obj-$(CONFIG_PINCTRL_SCUBA) += pinctrl-scuba.o
+obj-$(CONFIG_PINCTRL_TUNA)	+= pinctrl-tuna.o
 obj-$(CONFIG_PINCTRL_RAVELIN) += pinctrl-ravelin.o
 obj-$(CONFIG_PINCTRL_BOURTZI) += pinctrl-bourtzi.o
 obj-$(CONFIG_PINCTRL_SUN) += pinctrl-sun.o
