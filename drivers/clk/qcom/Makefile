@@ -192,6 +192,7 @@ obj-$(CONFIG_SM_CAMCC_8350) += camcc-sm8350.o
 obj-$(CONFIG_SM_CAMCC_ALOR) += camcc-alor.o
 obj-$(CONFIG_SM_CAMCC_CANOE) += camcc-canoe.o
 obj-$(CONFIG_SM_CAMCC_CHORA) += camcc-chora.o
+obj-$(CONFIG_SM_TCSRCC_TUNA) += tcsrcc-tuna.o
 obj-$(CONFIG_SM_CAMCC_SUN) += camcc-sun.o
 obj-$(CONFIG_SM_DEBUGCC_4450) += debugcc-sm4450.o
 obj-$(CONFIG_SM_DEBUGCC_6115) += debugcc-sm6115.o
