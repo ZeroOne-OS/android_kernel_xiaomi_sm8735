@@ -208,6 +208,7 @@ obj-$(CONFIG_SM_DEBUGCC_CHORA) += debugcc-chora.o
 obj-$(CONFIG_SM_DEBUGCC_KHAJE) += debugcc-khaje.o
 obj-$(CONFIG_SM_DEBUGCC_MALABAR) += debugcc-malabar.o
 obj-$(CONFIG_SM_DEBUGCC_SUN) += debugcc-sun.o
+obj-$(CONFIG_SM_DEBUGCC_TUNA) += debugcc-tuna.o
 obj-$(CONFIG_SM_DISPCC_8350) += dispcc-sm8350.o
 obj-$(CONFIG_SM_DISPCC_CANOE) += dispcc-canoe.o
 obj-$(CONFIG_SM_DISPCC_CHORA) += dispcc-chora.o
