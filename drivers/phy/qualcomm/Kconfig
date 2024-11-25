@@ -276,6 +276,15 @@ config PHY_QCOM_UFS_QRBTC_SDM845
 	  No low power mode support is present.
 	  Doesn't restrict number of lanes.
 
+config PHY_QCOM_UFS_V4_NIOBE
+	tristate "Qualcomm Technologies, Inc. UFS Niobe Phy Driver"
+	depends on PHY_QCOM_UFS
+	help
+	  Support for UFS phy present on QCOM Niobe chipsets.
+	  This is required to enable UFS on Niobe chipset.
+	  To compile this driver as a module, choose M here.
+	  This would be needed for all niobe ufs platforms.
+
 config PHY_QCOM_UFS_V4_KALAMA
          tristate "Qualcomm Technologies, Inc. UFS Kalama Phy Driver"
          help
