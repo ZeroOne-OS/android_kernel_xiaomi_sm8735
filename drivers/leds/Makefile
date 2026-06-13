@@ -96,6 +96,7 @@ obj-$(CONFIG_LEDS_WRAP)			+= leds-wrap.o
 # Kinetic ExpressWire Protocol
 obj-$(CONFIG_LEDS_EXPRESSWIRE)		+= leds-expresswire.o
 
+obj-$(CONFIG_LEDS_AWRGB21024)		+= leds-awrgb21024.o
 # LED SPI Drivers
 obj-$(CONFIG_LEDS_CR0014114)		+= leds-cr0014114.o
 obj-$(CONFIG_LEDS_DAC124S085)		+= leds-dac124s085.o

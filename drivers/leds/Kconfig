@@ -959,6 +959,14 @@ config LEDS_ACER_A500
 	  This option enables support for the Power Button LED of
 	  Acer Iconia Tab A500.
 
+config LEDS_AWRGB21024
+	tristate "LED Support for AW21024"
+	depends on LEDS_CLASS && I2C
+	help
+	  this option enables support for the AW21024 RGB LED connected
+	  through I2C. Say Y to enable support for the AW21024 LED
+	  light automatically.
+
 source "drivers/leds/blink/Kconfig"
 
 comment "Flash and Torch LED drivers"
