@@ -660,6 +660,7 @@ source "drivers/misc/hwid/Kconfig"
 # Qualcomm (kernel.lnx.6.12 soc-repo)
 menu "Misc devices"
 
+source "drivers/misc/miev/Kconfig"
 config QSEECOM_PROXY
 	tristate "To enable qseecom proxy driver for kernel client"
 	help
