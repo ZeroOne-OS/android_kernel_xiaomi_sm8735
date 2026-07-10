@@ -1046,5 +1046,12 @@ config QTI_CHARGER_NFC_VREG
 	  to manage their power supply requirements through the charger’s
 	  reverse boost regulator.
 
+config  XM_POWER_SUPPLY
+	tristate "Xiaomi power supply config"
+	help
+	  Say Y or M here to enable xiaomi power supply
+
 source "drivers/power/supply/qcom/Kconfig"
 endif # POWER_SUPPLY
+source "drivers/power/supply/mca/Kconfig"
+
