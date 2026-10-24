@@ -196,6 +196,7 @@ obj-$(CONFIG_DPLL)		+= dpll/
 
 obj-$(CONFIG_S390)		+= s390/
 obj-y					+= xiaomi/
+obj-$(CONFIG_KPROFILES)	+= kprofiles/
 
 # Qualcomm (kernel.lnx.6.12 soc-repo)
 obj-y += eom/
