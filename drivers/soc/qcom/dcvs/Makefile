@@ -9,6 +9,7 @@ obj-$(CONFIG_QCOM_DCVS_FP) += dcvs_fp.o
 obj-$(CONFIG_QCOM_MEMLAT) += memlat.o
 
 obj-$(CONFIG_QCOM_DCVS) += qcom-dcvs.o
+qcom-dcvs-$(CONFIG_QCOM_DCVS_BOOST) += dcvs_boost.o
 qcom-dcvs-objs += dcvs.o dcvs_epss.o dcvs_icc.o trace-dcvs.o
 
 obj-$(CONFIG_QCOM_PMU_LIB) += qcom-pmu-lib.o
@@ -33,5 +34,4 @@ obj-$(CONFIG_QTI_C1DCVS_SCMI_V2) += c1dcvs_scmi_v2.o
 obj-$(CONFIG_QTI_CPUFREQ_STATS_SCMI_V3) += cpufreq_stats_scmi_v3.o
 
 obj-$(CONFIG_QTI_DYNPF_SCMI) += dynpf_scmi.o
-obj-$(CONFIG_QCOM_DCVS_BOOST) += dcvs_boost.o
 
