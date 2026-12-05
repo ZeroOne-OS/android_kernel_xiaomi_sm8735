@@ -732,18 +732,6 @@ int platform_class_buckchg_ops_set_boost_voltage(unsigned int role,
 }
 EXPORT_SYMBOL(platform_class_buckchg_ops_set_boost_voltage);
 
-int platform_class_buckchg_ops_set_cp_vendor_id(unsigned int role, u32 id)
-{
-	struct platform_class_buckchg_data *temp_data =
-		platform_class_buckchg_get_ops_data(role);
-
-	if (platform_class_buckchg_invalid_ops(temp_data, set_cp_vendor_id))
-		return -EOPNOTSUPP;
-
-	return temp_data->ops->set_cp_vendor_id(temp_data->data, id);
-}
-EXPORT_SYMBOL(platform_class_buckchg_ops_set_cp_vendor_id);
-
 int platform_class_buckchg_ops_set_aicl_enable(unsigned int role, bool en)
 {
 	struct platform_class_buckchg_data *temp_data =
