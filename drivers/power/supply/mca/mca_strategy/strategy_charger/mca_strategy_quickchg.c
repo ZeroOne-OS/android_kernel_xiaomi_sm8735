@@ -5630,12 +5630,6 @@ static int mca_quick_charge_probe(struct platform_device *pdev)
 			mca_log_err("cp is not ready, wait for it\n");
 			return -EPROBE_DEFER;
 		}
-	} else {
-		int rc = platform_class_buckchg_ops_set_cp_vendor_id(
-			MAIN_BUCK_CHARGER, info->cp_chip_vendor);
-
-		if (rc && rc != -EOPNOTSUPP)
-			mca_log_err("failed to send charge pump vendor: %d\n", rc);
 	}
 
 	info->input_suspend_voter = mca_find_votable("input_suspend");
