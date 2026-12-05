@@ -68,6 +68,7 @@ struct platform_class_buckchg_ops {
 	int (*set_otg)(void *data, int);
 	int (*set_boost_enable)(void *data, int);
 	int (*set_boost_voltage)(void *data, int);
+	int (*set_cp_vendor_id)(void *data, u32);
 	int (*set_aicl_enable)(void *data, bool);
 	int (*set_rerun_aicl)(void *data, bool);
 	int (*is_support_cid)(void *data, bool *);
@@ -166,6 +167,7 @@ int platform_class_buckchg_ops_set_boost_enable(unsigned int role,
 						int src_enable);
 int platform_class_buckchg_ops_set_boost_voltage(unsigned int role,
 						 int src_value);
+int platform_class_buckchg_ops_set_cp_vendor_id(unsigned int role, u32 id);
 int platform_class_buckchg_ops_set_aicl_enable(unsigned int role, bool en);
 int platform_class_buckchg_ops_set_rerun_aicl(unsigned int role, bool en);
 int platform_class_buckchg_ops_is_support_cid(unsigned int role, bool *en);

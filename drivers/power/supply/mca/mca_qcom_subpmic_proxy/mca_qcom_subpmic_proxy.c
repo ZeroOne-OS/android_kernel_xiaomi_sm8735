@@ -81,6 +81,7 @@ enum mca_subpmic_prop {
 	SUBPMIC_PROP_EU_MODEL = 0x2028,
 	SUBPMIC_PROP_AICL_STATUS = 0x2029,
 	SUBPMIC_PROP_PACK_TBAT = 0x202a,
+	SUBPMIC_PROP_CP_VENDOR_ID = 0x202c,
 	SUBPMIC_PROP_USB_ONLINE = 0x20001,
 	SUBPMIC_PROP_BUS_VOLT = 0x20002,
 	SUBPMIC_PROP_USB_SNS_VOLT = 0x20003,
@@ -652,6 +653,16 @@ static int qcom_subpmic_set_boost_voltage(void *data, int src_value)
 	return 0;
 }
 
+static int qcom_subpmic_set_cp_vendor_id(void *data, u32 id)
+{
+	/* The HyperOS 4 ADSP expects eight bytes for the charge pump vendor. */
+	u64 val = id;
+
+	mca_log_info("set_cp_vendor_id = %u\n", id);
+	return mca_adsp_glink_write_prop(SUBPMIC_PROP_CP_VENDOR_ID, &val,
+					sizeof(val));
+}
+
 static int qcom_subpmic_set_aicl_enable(void *data, bool en)
 {
 	u8 val = en;
@@ -795,6 +806,7 @@ static struct platform_class_buckchg_ops g_qcom_buckchg_ops = {
 	.get_otg_gate_enable_status = qcom_subpmic_get_otg_gate_enable_status,
 	.set_boost_enable = qcom_subpmic_set_boost_enable,
 	.set_boost_voltage = qcom_subpmic_set_boost_voltage,
+	.set_cp_vendor_id = qcom_subpmic_set_cp_vendor_id,
 	.set_aicl_enable = qcom_subpmic_set_aicl_enable,
 	.set_rerun_aicl = qcom_subpmic_set_rerun_aicl,
 	.set_restart_aicl = qcom_subpmic_set_restart_aicl,
