@@ -7046,6 +7046,30 @@ static void msm_dwc3_perf_vote_enable(struct dwc3_msm *mdwc, bool enable)
 	}
 }
 
+static void dwc3_msm_exit_host_role(struct dwc3_msm *mdwc, struct dwc3 *dwc)
+{
+	/*
+	 * Disconnect the PHYs before waiting for the role change for Type-C
+	 * certification. Switch to UTMI first, since the SS PHY disconnect
+	 * powers down the PIPE clock.
+	 */
+	dwc3_msm_switch_utmi(mdwc, true);
+	if (mdwc->ss_phy->flags & PHY_HOST_MODE) {
+		usb_phy_notify_disconnect(mdwc->ss_phy, USB_SPEED_SUPER);
+		mdwc->ss_phy->flags &= ~PHY_HOST_MODE;
+	}
+	usb_redriver_notify_disconnect(mdwc->redriver);
+	usb_phy_notify_disconnect(mdwc->hs_phy, USB_SPEED_HIGH);
+
+	usb_role_switch_set_role(mdwc->dwc3_drd_sw, USB_ROLE_DEVICE);
+	if (dwc->dr_mode == USB_DR_MODE_OTG)
+		flush_work(&dwc->drd_work);
+
+	dwc3_msm_switch_utmi(mdwc, false);
+	mdwc->hs_phy->flags &= ~PHY_HOST_MODE;
+	usb_unregister_notify(&mdwc->host_nb);
+}
+
 /**
  * dwc3_otg_start_host -  helper function for starting/stopping the host
  * controller driver.
@@ -7133,9 +7157,17 @@ static int dwc3_otg_start_host(struct dwc3_msm *mdwc, int on)
 			dwc3_msm_write_reg_field(mdwc->base, DWC3_GUCTL1,
 						DWC3_GUCTL1_RESUME_OPMODE_HS_HOST, 1);
 
-		usb_role_switch_set_role(mdwc->dwc3_drd_sw, USB_ROLE_HOST);
+		ret = usb_role_switch_set_role(mdwc->dwc3_drd_sw, USB_ROLE_HOST);
+		if (ret)
+			goto err_host;
+
 		if (dwc->dr_mode == USB_DR_MODE_OTG)
 			flush_work(&dwc->drd_work);
+		if (!dwc->xhci) {
+			ret = -ENODEV;
+			goto err_host;
+		}
+
 		dwc3_msm_override_pm_ops(&dwc->xhci->dev, mdwc->xhci_pm_ops, true);
 		mdwc->in_host_mode = true;
 		pm_runtime_use_autosuspend(&dwc->xhci->dev);
@@ -7201,30 +7233,7 @@ static int dwc3_otg_start_host(struct dwc3_msm *mdwc, int on)
 		 */
 		mdwc->ss_phy->flags &= ~PHY_SS_PHY_DYNAMIC_POWERDOWN;
 
-		/*
-		 * Performing phy disconnect before flush work to
-		 * address TypeC certification--TD 4.7.4 failure.
-		 * In order to avoid any controller start/halt
-		 * sequences, switch to the UTMI as the clk source
-		 * as the notify_disconnect() callback to the QMP
-		 * PHY will power down the PIPE clock.
-		 */
-		dwc3_msm_switch_utmi(mdwc, true);
-		if (mdwc->ss_phy->flags & PHY_HOST_MODE) {
-			usb_phy_notify_disconnect(mdwc->ss_phy,
-					USB_SPEED_SUPER);
-			mdwc->ss_phy->flags &= ~PHY_HOST_MODE;
-		}
-		usb_redriver_notify_disconnect(mdwc->redriver);
-		usb_phy_notify_disconnect(mdwc->hs_phy, USB_SPEED_HIGH);
-
-		usb_role_switch_set_role(mdwc->dwc3_drd_sw, USB_ROLE_DEVICE);
-		if (dwc->dr_mode == USB_DR_MODE_OTG)
-			flush_work(&dwc->drd_work);
-
-		dwc3_msm_switch_utmi(mdwc, false);
-		mdwc->hs_phy->flags &= ~PHY_HOST_MODE;
-		usb_unregister_notify(&mdwc->host_nb);
+		dwc3_msm_exit_host_role(mdwc, dwc);
 
 		dwc3_msm_write_reg_field(mdwc->base, DWC3_GUSB3PIPECTL(0),
 				DWC3_GUSB3PIPECTL_SUSPHY, 0);
@@ -7241,6 +7250,16 @@ static int dwc3_otg_start_host(struct dwc3_msm *mdwc, int on)
 	}
 
 	return 0;
+
+err_host:
+	dev_err(mdwc->dev, "failed to start xHCI host: %d\n", ret);
+	vbus_regulator_toggle(mdwc, false);
+	dwc3_msm_exit_host_role(mdwc, dwc);
+	if (mdwc->wcd_usbss)
+		wcd_usbss_switch_update(WCD_USBSS_USB, WCD_USBSS_CABLE_DISCONNECT);
+	pm_runtime_mark_last_busy(mdwc->dev);
+	pm_runtime_put_sync_autosuspend(mdwc->dev);
+	return ret;
 }
 
 static void dwc3_override_vbus_status(struct dwc3_msm *mdwc, bool vbus_present)
