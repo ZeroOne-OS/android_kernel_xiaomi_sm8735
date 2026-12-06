@@ -1193,7 +1193,6 @@ static void
 strategy_buckchg_cp_revert_handler(int auth_pos,
 				   struct strategy_buckchg_dev *info)
 {
-	static int last_otg_present = 0;
 	static int last_pos = 1;
 	static int bq_revchg_switch_flag;
 	bool otg_present = false;
@@ -1201,7 +1200,8 @@ strategy_buckchg_cp_revert_handler(int auth_pos,
 	int otg_enable;
 	int pos;
 
-	otg_boost_disable = (auth_pos >> 24) & 0xff;
+	/* HyperOS 4 carries accessory information in bits 31:28. */
+	otg_boost_disable = (auth_pos >> 24) & 0xf;
 	info->cp_revert_auth = (auth_pos >> 16) & 0xff;
 	info->reverse_auth = (auth_pos & 0xff00) != 0;
 	pos = auth_pos & 0xff;
@@ -1228,10 +1228,10 @@ strategy_buckchg_cp_revert_handler(int auth_pos,
 		n.event_len = len;
 		mca_event_report_uevent(&n);
 		mca_log_info("status: %d\n", rqc);
+		return;
 	}
 
-	mca_log_err("otg_present: %d, last_otg_present: %d\n", otg_present,
-		    last_otg_present);
+	mca_log_err("otg_present: %d\n", otg_present);
 	mca_log_err("cp_revert_auth: %d, pos: %d, last_pos: %d\n",
 		    info->cp_revert_auth, pos, last_pos);
 
@@ -1241,14 +1241,9 @@ strategy_buckchg_cp_revert_handler(int auth_pos,
 		return;
 	}
 
-	if ((last_otg_present != otg_present) && otg_present)
-		schedule_delayed_work(
-			&info->source_status_monitor_work,
-			msecs_to_jiffies(SOURCE_STATUS_MONITOR_INTERVAL));
-	else if ((last_otg_present != otg_present) && !otg_present)
+	if (!otg_present)
 		cancel_delayed_work_sync(&info->source_status_monitor_work);
 
-	last_otg_present = otg_present;
 	last_pos = pos;
 
 	if (otg_present) {
@@ -1349,7 +1344,6 @@ strategy_buckchg_cp_revert_handler(int auth_pos,
 							    otg_enable);
 
 		platform_class_cp_set_adjustadble_timeout(CP_ROLE_MASTER, 40);
-		last_otg_present = false;
 		last_pos = 1;
 		info->source_boost_status = 0;
 	}
@@ -1498,6 +1492,15 @@ static int strategy_buckchg_process_event(int event, int value, void *data)
 		if (info->support_reverse_quick_charge)
 			strategy_buckchg_cp_revert_handler(value, info);
 		break;
+	case MCA_EVENT_START_QUICK_REVCHG: {
+		bool otg_present = false;
+
+		if (value && info->support_reverse_quick_charge &&
+		    !protocol_class_pd_get_otg_plugin_status(TYPEC_PORT_0, &otg_present) &&
+		    otg_present)
+			schedule_delayed_work(&info->source_status_monitor_work, 0);
+		break;
+	}
 	case MCA_EVENT_DEBUG_CTRL_MEMORY_TEST:
 		mca_log_info("memory_test enable soc_limit: %d\n", value);
 		if (value) {

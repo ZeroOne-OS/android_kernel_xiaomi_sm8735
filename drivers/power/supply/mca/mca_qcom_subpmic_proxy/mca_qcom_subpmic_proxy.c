@@ -101,7 +101,8 @@ enum mca_subpmic_notify {
 	SUBPMIC_NOTIFY_PPS_PTF = 7,
 	SUBPMIC_NOTIFY_SINK_PWR_SUSPEND = 8,
 	SUBPMIC_NOTIFY_CP_REVERT = 9,
-	/* HyperOS 4 uses 0x0a for a reverse-charge cable notification. */
+	/* HyperOS 4 inserts the cable notification before OTG CP configuration. */
+	SUBPMIC_NOTIFY_REVERSE_CHARGE_CABLE = 0x0a,
 	SUBPMIC_NOTIFY_OTG_CP_CONFIG = 0x0b,
 	SUBPMIC_NOTIFY_SBU_LPD = 0x0c,
 };
@@ -1143,6 +1144,11 @@ static void qcom_subpmic_notify_cb(u32 notify_type, void *data, u32 len,
 		mca_event_block_notify(MCA_EVENT_TYPE_HW_INFO,
 				       MCA_EVENT_CP_REVERT_CHANGE,
 				       &sc->cp_vbus_revert);
+		break;
+	case SUBPMIC_NOTIFY_REVERSE_CHARGE_CABLE:
+		if (val && len >= sizeof(*val))
+			mca_event_block_notify(MCA_EVENT_TYPE_HW_INFO,
+					       MCA_EVENT_START_QUICK_REVCHG, val);
 		break;
 	case SUBPMIC_NOTIFY_OTG_CP_CONFIG:
 		mca_log_info("recv otg cp config notify: %d\n", *val);
