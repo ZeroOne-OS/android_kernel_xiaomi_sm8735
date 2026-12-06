@@ -209,6 +209,7 @@ static int business_charger_notifier_hw_cb(struct notifier_block *nb,
 	case MCA_EVENT_VBAT_OVP_CHANGE:
 	case MCA_EVENT_IBAT_OCP_CHANGE:
 	case MCA_EVENT_CP_REVERT_CHANGE:
+	case MCA_EVENT_START_QUICK_REVCHG:
 		size = sizeof(int);
 		break;
 	default:
@@ -1332,6 +1333,11 @@ static void business_charger_process_event(struct business_charger *charger)
 				business_charger_process_quick_revchg(
 					charger, event_node->event,
 					event_node->data);
+				break;
+			case MCA_EVENT_START_QUICK_REVCHG:
+				charger->start_quick_revchg = *(int *)event_node->data;
+				business_charger_process_start_quick_revchg(
+					charger, charger->start_quick_revchg);
 				break;
 			case MCA_EVENT_USB_STS_CHANGE:
 				business_usb_psy_event_process(
