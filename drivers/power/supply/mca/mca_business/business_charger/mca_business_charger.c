@@ -728,12 +728,8 @@ business_charger_process_start_quick_revchg(struct business_charger *charger,
 					    int value)
 {
 	mca_log_info("start_quick_revchg: %d\n", value);
-	if (!value) {
-		mca_log_info("user cancel start_quick_revchg, do nothing\n");
-		return;
-	}
 	mca_strategy_func_process(STRATEGY_FUNC_TYPE_BUCK_CHARGE,
-				  MCA_EVENT_START_QUICK_REVCHG, value);
+				  MCA_EVENT_START_QUICK_REVCHG, value ? 1 : 0);
 }
 
 static void
@@ -1335,9 +1331,10 @@ static void business_charger_process_event(struct business_charger *charger)
 					event_node->data);
 				break;
 			case MCA_EVENT_START_QUICK_REVCHG:
-				charger->start_quick_revchg = *(int *)event_node->data;
-				business_charger_process_start_quick_revchg(
-					charger, charger->start_quick_revchg);
+				if (*(int *)event_node->data)
+					mca_strategy_func_process(
+						STRATEGY_FUNC_TYPE_BUCK_CHARGE,
+						MCA_EVENT_START_QUICK_REVCHG, 2);
 				break;
 			case MCA_EVENT_USB_STS_CHANGE:
 				business_usb_psy_event_process(
@@ -1974,6 +1971,7 @@ static int business_charger_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	charger->dev = &pdev->dev;
+	charger->start_quick_revchg = 1;
 	platform_set_drvdata(pdev, charger);
 	rc = business_charger_parse_dt(charger);
 	if (rc < 0) {

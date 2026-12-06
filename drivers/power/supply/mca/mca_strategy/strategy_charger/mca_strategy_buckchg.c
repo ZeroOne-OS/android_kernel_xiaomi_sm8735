@@ -1495,7 +1495,21 @@ static int strategy_buckchg_process_event(int event, int value, void *data)
 	case MCA_EVENT_START_QUICK_REVCHG: {
 		bool otg_present = false;
 
-		if (value && info->support_reverse_quick_charge &&
+		if (!info->support_reverse_quick_charge)
+			break;
+		if (value == 0) {
+			info->reverse_qc_gate0 = true;
+			cancel_delayed_work_sync(&info->source_status_monitor_work);
+			if (info->source_boost_status || info->src_gear_last) {
+				info->source_boost_status = 0;
+				info->src_gear_last = 0;
+				protocol_class_pd_set_gear_shift(TYPEC_PORT_0, 0);
+			}
+			break;
+		}
+		if (value == 1)
+			info->reverse_qc_gate0 = false;
+		if (!info->reverse_qc_gate0 &&
 		    !protocol_class_pd_get_otg_plugin_status(TYPEC_PORT_0, &otg_present) &&
 		    otg_present)
 			schedule_delayed_work(&info->source_status_monitor_work, 0);
