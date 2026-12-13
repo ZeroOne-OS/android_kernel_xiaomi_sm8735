@@ -46,6 +46,7 @@ module_param(auto_kp, bool, 0664);
 MODULE_PARM_DESC(auto_kp, "Enable/disable automatic kernel profile management");
 
 static unsigned int kp_mode = CONFIG_KP_DEFAULT_MODE;
+static bool kp_frame_boost = true;
 
 static struct kobject *kp_kobj;
 
@@ -62,14 +63,11 @@ DEFINE_MUTEX(kp_set_mode_rb_lock);
 
 /*
  * Mapping:
- * - 0 -> 3 (kprofiles "disabled" behaves like mode 3 Balance to in-kernel users)
+ * - 0 -> 0 (kprofiles disabled: system WALT + perfd run unconstrained)
  * - 1..5 unchanged
  */
 static __always_inline unsigned int kp_effective_mode(unsigned int stored)
 {
-	if (stored == 0)
-		return 3;
-
 	return stored;
 }
 
@@ -201,6 +199,15 @@ int kp_active_mode(void)
 EXPORT_SYMBOL_GPL(kp_active_mode);
 
 /**
+ * kp_frame_boost_enabled - Whether per-frame CPU/bus boost is enabled for Ultra mode (5).
+ */
+bool kp_frame_boost_enabled(void)
+{
+	return READ_ONCE(kp_frame_boost);
+}
+EXPORT_SYMBOL_GPL(kp_frame_boost_enabled);
+
+/**
  * kp_trigger_mode_change_event - Trigger a mode change event
  *
  * This function triggers a mode change event by calling the blocking notifier
@@ -278,11 +285,36 @@ static inline ssize_t kp_mode_store(struct kobject *kobj,
 	return count;
 }
 
+static inline ssize_t kp_frame_boost_show(struct kobject *kobj,
+					  struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%u\n", READ_ONCE(kp_frame_boost) ? 1U : 0U);
+}
+
+static inline ssize_t kp_frame_boost_store(struct kobject *kobj,
+					   struct kobj_attribute *attr,
+					   const char *buf, size_t count)
+{
+	bool enabled;
+	int ret;
+
+	ret = kstrtobool(buf, &enabled);
+	if (ret)
+		return ret;
+
+	WRITE_ONCE(kp_frame_boost, enabled);
+	return count;
+}
+
 static struct kobj_attribute kp_mode_attribute =
 	__ATTR(kp_mode, 0664, kp_mode_show, kp_mode_store);
 
+static struct kobj_attribute kp_frame_boost_attribute =
+	__ATTR(frame_boost, 0664, kp_frame_boost_show, kp_frame_boost_store);
+
 static struct attribute *kp_attrs[] = {
 	&kp_mode_attribute.attr,
+	&kp_frame_boost_attribute.attr,
 	NULL,
 };
 

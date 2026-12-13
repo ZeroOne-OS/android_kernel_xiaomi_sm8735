@@ -172,12 +172,14 @@ static void inputboost_input_event(struct input_handle *handle,
 	int cpu;
 	int enabled = 0;
 
+	int mode = kp_active_mode();
+
 	/*
 	 * KProfiles Mode 1 (Cool Battery) & Mode 2 (Battery):
 	 * Disable kernel input boost entirely.
-	 * Keeps CPU at base frequencies on touch/scroll events to eliminate thermal spikes.
+	 * Mode 0 (Disabled / System Native) keeps normal native input boost.
 	 */
-	if (kp_active_mode() <= 2)
+	if (mode == 1 || mode == 2)
 		return;
 
 	for_each_possible_cpu(cpu) {

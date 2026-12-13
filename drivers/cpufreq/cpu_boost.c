@@ -59,7 +59,7 @@ static void apply_freq_min(struct cpufreq_policy *policy, int leader,
 {
 	if (!test_bit(leader, registered)) {
 		if (freq_qos_add_request(&policy->constraints, &reqs[leader],
-					 FREQ_QOS_MIN, req_khz) == 0) {
+					 FREQ_QOS_MIN, req_khz) >= 0) {
 			__set_bit(leader, registered);
 			__set_bit(leader, active);
 		}
