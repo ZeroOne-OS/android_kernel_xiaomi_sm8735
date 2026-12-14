@@ -575,6 +575,12 @@ LINUXINCLUDE    := \
 		-I$(objtree)/include \
 		$(USERINCLUDE)
 
+# Qualcomm's 6.12 sources include private headers by their path from the
+# source root ("drivers/pinctrl/core.h", "kernel/sched/sched.h"), which only
+# resolves under Kleaf. Search the source root last so the plain make build
+# finds them without changing what any other include resolves to.
+LINUXINCLUDE    += -I$(srctree)
+
 KBUILD_AFLAGS   := -D__ASSEMBLY__ -fno-PIE
 
 KBUILD_CFLAGS :=
