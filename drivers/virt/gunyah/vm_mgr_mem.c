@@ -708,7 +708,14 @@ free_mem_entries:
 unaccount_pages:
 	account_locked_vm(ghvm->mm_s, pinned - tail_unpins, false);
 unpin_pages:
-	unpin_user_pages(pages, pinned);
+	/*
+	 * Not unpin_user_pages(): extra pages of a large folio were already
+	 * unpinned and cleared above, and it walks the neighbours of each
+	 * entry without skipping NULL ones.
+	 */
+	for (i = 0; i < pinned; i++)
+		if (pages[i])
+			unpin_user_page(pages[i]);
 free_pages:
 	kfree(pages);
 	return ret;
