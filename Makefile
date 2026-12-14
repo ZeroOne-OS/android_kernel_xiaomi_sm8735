@@ -130,8 +130,15 @@ export KBUILD_CLIPPY
 
 # Use make M=dir or set the environment variable KBUILD_EXTMOD to specify the
 # directory of external module to build. Setting M= takes precedence.
+# ZeroOne: resolve a relative M= against the directory make was started in
+# (the kernel source with "make -C $(KERNEL_SRC)"), as 6.6 did. Since 6.12 a
+# relative M= is resolved against the output directory when O= is used, which
+# breaks the ROM build that passes M= relative to the kernel source. Only the
+# top-level make does this; the O= sub-make inherits the absolute path.
 ifeq ("$(origin M)", "command line")
-  KBUILD_EXTMOD := $(M)
+  ifneq ($(sub_make_done),1)
+    KBUILD_EXTMOD := $(abspath $(M))
+  endif
 endif
 
 $(if $(word 2, $(KBUILD_EXTMOD)), \
