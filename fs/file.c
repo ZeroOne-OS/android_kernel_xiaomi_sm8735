@@ -1146,6 +1146,7 @@ struct file *fget_task(struct task_struct *task, unsigned int fd)
 
 	return file;
 }
+EXPORT_SYMBOL_GPL(fget_task);
 
 struct file *lookup_fdget_rcu(unsigned int fd)
 {
