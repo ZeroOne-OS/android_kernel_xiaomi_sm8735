@@ -1,0 +1,16 @@
+# Modules device module lists may name that this kernel does not build as a
+# module. Device trees filter these out (see device/xiaomi/onyx BoardConfig.mk).
+# Built in on 6.12
+xhci-sideband.ko
+aes-neon-blk.ko
+# Merged into si_core_module on 6.12
+mem_object.ko
+# Not used on 6.12: sun/tuna TZ broadcasts the HWKM key, ICE goes through SCM
+tmecom-intf.ko
+# Not part of the 6.12 soc-repo
+debugcc-kera.ko
+max31760_fan.ko
+# Invisible symbol, nothing on onyx selects it on 6.12
+drm_dp_aux_bus.ko
+# Optional Rust binder; only built with a Rust toolchain, C binder is built in
+rust_binder.ko
