@@ -31,6 +31,8 @@
 #include <linux/mount.h>
 #include <linux/init.h>
 #include <linux/list.h>
+#include <linux/vmalloc.h>
+#include <linux/file.h>
 #include <linux/major.h>
 #include <linux/writeback.h>
 #include <linux/export.h>
@@ -96,6 +98,7 @@ extern int first_boot;
 extern char bm_boot_mode[10];
 extern char *bm_write_buffer;
 extern struct block_device *bdev;
+void bm_put_bdev(void);
 extern struct mutex write_bm_mutex;
 extern struct platform_driver boot_monitor_driver;
 

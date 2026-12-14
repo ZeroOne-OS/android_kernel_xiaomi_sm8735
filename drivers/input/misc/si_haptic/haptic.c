@@ -305,7 +305,7 @@ static int sih_parse_lra_dts(struct device *dev, sih_haptic_t *sih_haptic,
 		hp_err("%s:lra name acquire failed\n", __func__);
 		return -EIO;
 	}
-	strlcpy(sih_haptic->chip_attr.lra_name, str, SIH_LRA_NAME_LEN);
+	strscpy(sih_haptic->chip_attr.lra_name, str, SIH_LRA_NAME_LEN);
 	hp_info("%s:lra_name = %s\n", __func__, sih_haptic->chip_attr.lra_name);
 
 	val = of_property_read_u32(np, "vib_f0_pre",
@@ -380,7 +380,7 @@ static int sih_acquire_prepare_res(struct device *dev, sih_haptic_t *sih_haptic)
 
 	if (gpio_is_valid(sih_haptic->chip_attr.irq_gpio)) {
 		ret = devm_gpio_request_one(dev, sih_haptic->chip_attr.irq_gpio,
-					    GPIOF_DIR_IN, "sih_haptic_irq");
+					    GPIOF_IN, "sih_haptic_irq");
 		if (ret) {
 			hp_err("%s:irq gpio request failed, ret = %d\n",
 			       __func__, ret);
@@ -1472,7 +1472,7 @@ static ssize_t auto_pvdd_store(struct device *dev,
 	if (rc < 0)
 		return rc;
 
-	rc = strtobool(buf, &val);
+	rc = kstrtobool(buf, &val);
 	if (rc < 0)
 		return rc;
 

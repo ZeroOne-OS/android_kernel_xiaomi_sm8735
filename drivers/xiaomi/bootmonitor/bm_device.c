@@ -8,6 +8,23 @@ struct PACK(log_error_type_header) error_type_header;
 struct PACK(log_error_header) error_header;
 struct PACK(log_boot_monitor_header) boot_monitor_header;
 struct block_device *bdev = NULL;
+static struct file *bm_bdev_file;
+
+static struct block_device *bm_open_bdev(const char *path, blk_mode_t mode)
+{
+	bm_bdev_file = bdev_file_open_by_path(path, mode, NULL, NULL);
+	if (IS_ERR(bm_bdev_file))
+		return ERR_CAST(bm_bdev_file);
+	return file_bdev(bm_bdev_file);
+}
+
+void bm_put_bdev(void)
+{
+	if (!IS_ERR_OR_NULL(bm_bdev_file))
+		fput(bm_bdev_file);
+	bm_bdev_file = NULL;
+	bdev = NULL;
+}
 struct mutex write_bm_mutex;
 
 static void add_timeout_header(char *oops_buf);
@@ -41,7 +58,7 @@ int _partition_bm_read(struct block_device *dev, loff_t from, size_t len,
 			cpylen = len; // this page
 		len = len - cpylen;
 
-		page = page_read(dev->bd_inode->i_mapping, index);
+		page = page_read(dev->bd_mapping, index);
 		if (IS_ERR(page))
 			return PTR_ERR(page);
 
@@ -59,7 +76,7 @@ static int _partition_write(struct block_device *dev, const void *buf,
 			    loff_t to, size_t len)
 {
 	struct page *page;
-	struct address_space *mapping = dev->bd_inode->i_mapping;
+	struct address_space *mapping = dev->bd_mapping;
 	pgoff_t index = to >> PAGE_SHIFT; // page index
 	int offset = to & ~PAGE_MASK; // page offset
 	int cpylen;
@@ -127,7 +144,7 @@ int get_bm_devices(void)
 {
 	int err;
 	int i;
-	const fmode_t mode = BLK_OPEN_READ | BLK_OPEN_WRITE;
+	const blk_mode_t mode = BLK_OPEN_READ | BLK_OPEN_WRITE;
 	struct address_space *mapping;
 	char buf[128];
 	char *str = buf;
@@ -143,7 +160,7 @@ int get_bm_devices(void)
 	kill_final_newline(str);
 
 	/* Get a handle on the device */
-	bdev = blkdev_get_by_path(str, mode, THIS_MODULE, NULL);
+	bdev = bm_open_bdev(str, mode);
 	MTN_PRINT_INFO("%s-%d:bm dev: str %s:%zu\n", __func__, __LINE__, str,
 		       strlen(str));
 
@@ -163,7 +180,7 @@ int get_bm_devices(void)
 		}
 		wait_for_device_probe();
 
-		bdev = blkdev_get_by_path(str, mode, THIS_MODULE, NULL);
+		bdev = bm_open_bdev(str, mode);
 		MTN_PRINT_ERR("%s-%d:blkdev_get_by_dev end !\n", __func__,
 			      __LINE__);
 	}
@@ -177,7 +194,7 @@ int get_bm_devices(void)
 	mutex_init(&write_bm_mutex);
 
 	err = 0;
-	mapping = bdev->bd_inode->i_mapping;
+	mapping = bdev->bd_mapping;
 
 	return err;
 }
