@@ -122,15 +122,13 @@ static int gpu_dump_skip_probe(struct platform_device *pdev)
 	return ret;
 }
 
-static int gpu_dump_skip_remove(struct platform_device *pdev)
+static void gpu_dump_skip_remove(struct platform_device *pdev)
 {
 	struct gpu_dump_skip_cdev *gpu_dump_skip_cdev =
 		(struct gpu_dump_skip_cdev *)dev_get_drvdata(&pdev->dev);
 
 	if (gpu_dump_skip_cdev->cell)
 		nvmem_cell_put(gpu_dump_skip_cdev->cell);
-
-	return 0;
 }
 
 static const struct of_device_id gpu_dump_skip_match[] = {
