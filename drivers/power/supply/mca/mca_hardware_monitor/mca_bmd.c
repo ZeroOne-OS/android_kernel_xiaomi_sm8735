@@ -504,9 +504,8 @@ static int mca_bmd_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int mca_bmd_remove(struct platform_device *pdev)
+static void mca_bmd_remove(struct platform_device *pdev)
 {
-	return 0;
 }
 
 static void mca_bmd_shutdown(struct platform_device *pdev)

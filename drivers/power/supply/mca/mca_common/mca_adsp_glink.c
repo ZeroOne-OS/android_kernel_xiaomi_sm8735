@@ -3,6 +3,8 @@
 #include <linux/slab.h>
 #include <linux/device.h>
 #include <linux/platform_device.h>
+#include <linux/mod_devicetable.h>
+#include <linux/of.h>
 #include <linux/mutex.h>
 #include <linux/completion.h>
 #include <linux/workqueue.h>
@@ -420,9 +422,8 @@ static int mca_adsp_glink_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int mca_adsp_glink_remove(struct platform_device *pdev)
+static void mca_adsp_glink_remove(struct platform_device *pdev)
 {
-	return 0;
 }
 
 static const struct of_device_id mca_adsp_match_table[] = {
