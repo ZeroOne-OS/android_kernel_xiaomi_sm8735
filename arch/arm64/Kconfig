@@ -2598,3 +2598,6 @@ source "drivers/acpi/Kconfig"
 
 source "arch/arm64/kvm/Kconfig"
 
+# Qualcomm soc-repo: sourced by its Kconfig.msm only
+source "arch/arm64/gunyah/Kconfig"
+
