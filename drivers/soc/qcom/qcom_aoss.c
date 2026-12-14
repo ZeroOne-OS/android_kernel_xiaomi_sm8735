@@ -48,7 +48,7 @@
 /* 0x64 bytes is enough to store the requests and provides padding to 4 bytes */
 #define QMP_MSG_LEN			0x64
 
-#define QMP_NUM_COOLING_RESOURCES	3	/* cx, mx, ebi */
+#define QMP_NUM_COOLING_RESOURCES	2
 
 #define QMP_DEBUGFS_FILES		4
 
@@ -381,7 +381,7 @@ static int qmp_cdev_set_cur_state(struct thermal_cooling_device *cdev,
 	/* Normalize state */
 	cdev_state = !!state;
 
-	if (qmp_cdev->state == cdev_state)
+	if (qmp_cdev->state == state)
 		return 0;
 
 	ret = qmp_send(qmp_cdev->qmp, "{class: volt_flr, event:zero_temp, res:%s, value:%s}",
@@ -421,7 +421,7 @@ static int qmp_cooling_device_add(struct qmp *qmp,
 
 static int qmp_cooling_devices_register(struct qmp *qmp)
 {
-	struct device_node *np;
+	struct device_node *np, *child;
 	int count = 0;
 	int ret;
 
@@ -434,21 +434,37 @@ static int qmp_cooling_devices_register(struct qmp *qmp)
 	if (!qmp->cooling_devs)
 		return -ENOMEM;
 
-	for_each_available_child_of_node_scoped(np, child) {
+	for_each_available_child_of_node(np, child) {
 		if (!of_property_present(child, "#cooling-cells"))
 			continue;
-		if (count >= QMP_NUM_COOLING_RESOURCES) {
-			dev_warn(qmp->dev, "ignoring extra cooling device %pOFn\n",
-				 child);
-			break;
-		}
 		ret = qmp_cooling_device_add(qmp, &qmp->cooling_devs[count++],
 					     child);
-		if (ret)
-			return ret;
+		if (ret) {
+			of_node_put(child);
+			goto unroll;
+		}
 	}
 
+	if (!count)
+		devm_kfree(qmp->dev, qmp->cooling_devs);
+
 	return 0;
+
+unroll:
+	while (--count >= 0)
+		thermal_cooling_device_unregister
+			(qmp->cooling_devs[count].cdev);
+	devm_kfree(qmp->dev, qmp->cooling_devs);
+
+	return ret;
+}
+
+static void qmp_cooling_devices_remove(struct qmp *qmp)
+{
+	int i;
+
+	for (i = 0; i < QMP_NUM_COOLING_RESOURCES; i++)
+		thermal_cooling_device_unregister(qmp->cooling_devs[i].cdev);
 }
 
 /**
@@ -651,17 +667,9 @@ static int qmp_probe(struct platform_device *pdev)
 	if (ret < 0)
 		goto err_free_mbox;
 
-	/*
-	 * Registered before the cooling devices, so devres closes the channel
-	 * after they are released, and also on any later probe failure.
-	 */
-	ret = devm_add_action_or_reset(&pdev->dev, qmp_teardown_channel, qmp);
-	if (ret)
-		return ret;
-
 	ret = qmp_qdss_clk_add(qmp);
 	if (ret)
-		return ret;
+		goto err_close_qmp;
 
 	ret = qmp_cooling_devices_register(qmp);
 	if (ret)
@@ -678,6 +686,8 @@ static int qmp_probe(struct platform_device *pdev)
 
 	return 0;
 
+err_close_qmp:
+	qmp_close(qmp);
 err_free_mbox:
 	mbox_free_channel(qmp->mbox_chan);
 
@@ -694,6 +704,10 @@ static void qmp_remove(struct platform_device *pdev)
 #endif /* CONFIG_DEBUG_FS */
 
 	qmp_qdss_clk_remove(qmp);
+	qmp_cooling_devices_remove(qmp);
+
+	qmp_close(qmp);
+	mbox_free_channel(qmp->mbox_chan);
 }
 
 static int aoss_qmp_mbox_freeze(struct device *dev)
@@ -769,7 +783,7 @@ static struct platform_driver qmp_driver = {
 		.pm = &aoss_qmp_mbox_pm_ops,
 	},
 	.probe = qmp_probe,
-	.remove = qmp_remove,
+	.remove_new = qmp_remove,
 };
 module_platform_driver(qmp_driver);
 

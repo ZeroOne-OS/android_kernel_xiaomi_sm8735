@@ -248,7 +248,6 @@ int qcom_scm_call(struct device *dev, const struct qcom_scm_desc *desc,
 #define QCOM_SCM_SVC_WAITQ			0x24
 #define QCOM_SCM_WAITQ_RESUME			0x02
 #define QCOM_SCM_WAITQ_GET_WQ_CTX		0x03
-#define QCOM_SCM_WAITQ_GET_INFO		0x04
 
 /* DDR Protection Service IDs */
 #define QCOM_SCM_SVC_DDR					0x27U

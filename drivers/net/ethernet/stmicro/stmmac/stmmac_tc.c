@@ -464,7 +464,6 @@ static int tc_parse_flow_actions(struct stmmac_priv *priv,
 }
 
 #define ETHER_TYPE_FULL_MASK	cpu_to_be16(~0)
-#define IP_PROTO_FULL_MASK	0xFF
 
 static int tc_add_basic_flow(struct stmmac_priv *priv,
 			     struct flow_cls_offload *cls,
@@ -479,37 +478,6 @@ static int tc_add_basic_flow(struct stmmac_priv *priv,
 		return -EINVAL;
 
 	flow_rule_match_basic(rule, &match);
-
-	/* Both network proto and transport proto not present in the key */
-	if (!match.mask || !(match.mask->n_proto || match.mask->ip_proto)) {
-		NL_SET_ERR_MSG_MOD(cls->common.extack,
-				   "filter must specify network or transport protocol");
-		return -EOPNOTSUPP;
-	}
-
-	/* If the proto is present in the key and is not full mask */
-	if ((match.mask->n_proto && match.mask->n_proto != ETHER_TYPE_FULL_MASK) ||
-	    (match.mask->ip_proto && match.mask->ip_proto != IP_PROTO_FULL_MASK)) {
-		NL_SET_ERR_MSG_MOD(cls->common.extack,
-				   "only full protocol mask is supported");
-		return -EOPNOTSUPP;
-	}
-
-	/* Network proto is present in the key and is not IPv4 */
-	if (match.mask->n_proto && match.key->n_proto != cpu_to_be16(ETH_P_IP)) {
-		NL_SET_ERR_MSG_MOD(cls->common.extack,
-				   "only IPv4 network protocol is supported");
-		return -EOPNOTSUPP;
-	}
-
-	/* Transport proto is present in the key and is not TCP or UDP */
-	if (match.mask->ip_proto &&
-	    match.key->ip_proto != IPPROTO_TCP &&
-	    match.key->ip_proto != IPPROTO_UDP) {
-		NL_SET_ERR_MSG_MOD(cls->common.extack,
-				   "only TCP and UDP transport protocols are supported");
-		return -EOPNOTSUPP;
-	}
 
 	entry->ip_proto = match.key->ip_proto;
 	return 0;
@@ -648,8 +616,6 @@ static int tc_add_flow(struct stmmac_priv *priv,
 		ret = tc_flow_parsers[i].fn(priv, cls, entry);
 		if (!ret)
 			entry->in_use = true;
-		else if (ret == -EOPNOTSUPP)
-			return ret;
 	}
 
 	if (!entry->in_use)
@@ -679,7 +645,6 @@ static int tc_del_flow(struct stmmac_priv *priv,
 	entry->in_use = false;
 	entry->cookie = 0;
 	entry->is_l4 = false;
-	entry->action = 0;
 	return ret;
 }
 
@@ -988,7 +953,7 @@ static int tc_taprio_configure(struct stmmac_priv *priv,
 	struct netlink_ext_ack *extack = qopt->mqprio.extack;
 	struct timespec64 time, current_time, qopt_time;
 	ktime_t current_time_ns;
-	int err, i, ret = 0;
+	int i, ret = 0;
 	u64 ctr;
 
 	if (qopt->base_time < 0)
@@ -1137,9 +1102,9 @@ disable:
 		mutex_unlock(&priv->est_lock);
 	}
 
-	err = stmmac_fpe_map_preemption_class(priv, priv->dev, extack, 0);
+	stmmac_fpe_map_preemption_class(priv, priv->dev, extack, 0);
 
-	return qopt->cmd == TAPRIO_CMD_DESTROY ? err : ret;
+	return ret;
 }
 
 static void tc_taprio_stats(struct stmmac_priv *priv,
@@ -1252,18 +1217,14 @@ static int tc_query_caps(struct stmmac_priv *priv,
 	}
 }
 
-static int stmmac_reset_tc_mqprio(struct net_device *ndev,
-				  struct netlink_ext_ack *extack)
+static void stmmac_reset_tc_mqprio(struct net_device *ndev,
+				   struct netlink_ext_ack *extack)
 {
 	struct stmmac_priv *priv = netdev_priv(ndev);
 
-	priv->xmit_qdisc.num_tx_queues = priv->plat->tx_queues_to_use;
-	priv->xmit_qdisc.enabled = false;
-
 	netdev_reset_tc(ndev);
 	netif_set_real_num_tx_queues(ndev, priv->plat->tx_queues_to_use);
-
-	return stmmac_fpe_map_preemption_class(priv, ndev, extack, 0);
+	stmmac_fpe_map_preemption_class(priv, ndev, extack, 0);
 }
 
 static int tc_setup_dwmac510_mqprio(struct stmmac_priv *priv,
@@ -1276,16 +1237,9 @@ static int tc_setup_dwmac510_mqprio(struct stmmac_priv *priv,
 	u32 num_tc = qopt->num_tc;
 	int err;
 
-	if (!num_tc)
-		return stmmac_reset_tc_mqprio(ndev, extack);
-
-	for (u32 tc = 0; tc < num_tc; tc++) {
-		if (qopt->offset[tc] + qopt->count[tc] >
-		    priv->plat->tx_queues_to_use) {
-			NL_SET_ERR_MSG_MOD(extack,
-					   "Queues exceed hw TX queues");
-			return -EINVAL;
-		}
+	if (!num_tc) {
+		stmmac_reset_tc_mqprio(ndev, extack);
+		return 0;
 	}
 
 	err = netdev_set_num_tc(ndev, num_tc);
@@ -1295,8 +1249,7 @@ static int tc_setup_dwmac510_mqprio(struct stmmac_priv *priv,
 	for (u32 tc = 0; tc < num_tc; tc++) {
 		offset = qopt->offset[tc];
 		count = qopt->count[tc];
-		num_stack_tx_queues = max(num_stack_tx_queues,
-					  offset + count);
+		num_stack_tx_queues += count;
 
 		err = netdev_set_tc_queue(ndev, tc, count, offset);
 		if (err)
@@ -1311,9 +1264,6 @@ static int tc_setup_dwmac510_mqprio(struct stmmac_priv *priv,
 					      mqprio->preemptible_tcs);
 	if (err)
 		goto err_reset_tc;
-
-	priv->xmit_qdisc.num_tx_queues = num_stack_tx_queues;
-	priv->xmit_qdisc.enabled = true;
 
 	return 0;
 

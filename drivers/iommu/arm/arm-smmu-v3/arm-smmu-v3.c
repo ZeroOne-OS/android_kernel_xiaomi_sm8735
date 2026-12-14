@@ -165,26 +165,20 @@ static void arm_smmu_cmdq_skip_err(struct arm_smmu_device *smmu)
  */
 static void arm_smmu_cmdq_shared_lock(struct arm_smmu_cmdq *cmdq)
 {
+	int val;
+
 	/*
-	 * When held in exclusive state, the lock counter is set to INT_MIN
-	 * so these increments won't hurt as the value will remain negative.
-	 * The increment will also signal the exclusive locker that there are
-	 * shared waiters.
+	 * We can try to avoid the cmpxchg() loop by simply incrementing the
+	 * lock counter. When held in exclusive state, the lock counter is set
+	 * to INT_MIN so these increments won't hurt as the value will remain
+	 * negative.
 	 */
 	if (atomic_fetch_inc_relaxed(&cmdq->lock) >= 0)
 		return;
 
-	/*
-	 * Someone else is holding the lock in exclusive state, so wait
-	 * for them to finish. Since we already incremented the lock counter,
-	 * no exclusive lock can be acquired until we finish. We don't need
-	 * the return value since we only care that the exclusive lock is
-	 * released (i.e. the lock counter is non-negative).
-	 * Once the exclusive locker releases the lock, the sign bit will
-	 * be cleared and our increment will make the lock counter positive,
-	 * allowing us to proceed.
-	 */
-	atomic_cond_read_relaxed(&cmdq->lock, VAL > 0);
+	do {
+		val = atomic_cond_read_relaxed(&cmdq->lock, VAL >= 0);
+	} while (atomic_cmpxchg_relaxed(&cmdq->lock, val, val + 1) != val);
 }
 
 static void arm_smmu_cmdq_shared_unlock(struct arm_smmu_cmdq *cmdq)
@@ -211,14 +205,9 @@ static bool arm_smmu_cmdq_shared_tryunlock(struct arm_smmu_cmdq *cmdq)
 	__ret;								\
 })
 
-/*
- * Only clear the sign bit when releasing the exclusive lock this will
- * allow any shared_lock() waiters to proceed without the possibility
- * of entering the exclusive lock in a tight loop.
- */
 #define arm_smmu_cmdq_exclusive_unlock_irqrestore(cmdq, flags)		\
 ({									\
-	atomic_fetch_andnot_release(INT_MIN, &cmdq->lock);		\
+	atomic_set_release(&cmdq->lock, 0);				\
 	local_irq_restore(flags);					\
 })
 
@@ -863,13 +852,6 @@ void arm_smmu_write_entry(struct arm_smmu_entry_writer *writer, __le64 *entry,
 {
 	__le64 unused_update[NUM_ENTRY_QWORDS];
 	u8 used_qword_diff;
-
-	/*
-	 * Many of the entry structures have pointers to other structures that
-	 * need to have their updates be visible before any writes of the entry
-	 * happen.
-	 */
-	dma_wmb();
 
 	used_qword_diff =
 		arm_smmu_entry_qword_diff(writer, entry, target, unused_update);
@@ -2467,9 +2449,9 @@ static void arm_smmu_attach_commit(struct arm_smmu_attach_state *state)
 		/* ATS is being switched off, invalidate the entire ATC */
 		arm_smmu_atc_inv_master(master, IOMMU_NO_PASID);
 	}
+	master->ats_enabled = state->ats_enabled;
 
 	arm_smmu_remove_master_domain(master, state->old_domain, state->ssid);
-	master->ats_enabled = state->ats_enabled;
 }
 
 static int arm_smmu_attach_dev(struct iommu_domain *domain, struct device *dev)
@@ -2932,9 +2914,6 @@ static int arm_smmu_insert_master(struct arm_smmu_device *smmu,
 		return -ENOMEM;
 	master->num_streams = fwspec->num_ids;
 
-	for (i = 0; i < fwspec->num_ids; i++)
-		RB_CLEAR_NODE(&master->streams[i].node);
-
 	mutex_lock(&smmu->streams_mutex);
 	for (i = 0; i < fwspec->num_ids; i++) {
 		struct arm_smmu_stream *new_stream = &master->streams[i];
@@ -2959,9 +2938,7 @@ static int arm_smmu_insert_master(struct arm_smmu_device *smmu,
 
 	if (ret) {
 		for (i--; i >= 0; i--)
-			if (!RB_EMPTY_NODE(&master->streams[i].node))
-				rb_erase(&master->streams[i].node,
-					 &smmu->streams);
+			rb_erase(&master->streams[i].node, &smmu->streams);
 		kfree(master->streams);
 	}
 	mutex_unlock(&smmu->streams_mutex);
@@ -2980,8 +2957,7 @@ static void arm_smmu_remove_master(struct arm_smmu_master *master)
 
 	mutex_lock(&smmu->streams_mutex);
 	for (i = 0; i < fwspec->num_ids; i++)
-		if (!RB_EMPTY_NODE(&master->streams[i].node))
-			rb_erase(&master->streams[i].node, &smmu->streams);
+		rb_erase(&master->streams[i].node, &smmu->streams);
 	mutex_unlock(&smmu->streams_mutex);
 
 	kfree(master->streams);
@@ -3236,13 +3212,6 @@ int arm_smmu_cmdq_init(struct arm_smmu_device *smmu,
 	return 0;
 }
 
-static void arm_smmu_free_iopf_action(void *data)
-{
-	struct iopf_queue *queue = data;
-
-	iopf_queue_free(queue);
-}
-
 static int arm_smmu_init_queues(struct arm_smmu_device *smmu)
 {
 	int ret;
@@ -3270,11 +3239,6 @@ static int arm_smmu_init_queues(struct arm_smmu_device *smmu)
 		smmu->evtq.iopf = iopf_queue_alloc(dev_name(smmu->dev));
 		if (!smmu->evtq.iopf)
 			return -ENOMEM;
-		ret = devm_add_action_or_reset(smmu->dev,
-					       arm_smmu_free_iopf_action,
-					       smmu->evtq.iopf);
-		if (ret)
-			return ret;
 	}
 
 	/* priq */
@@ -3644,17 +3608,6 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 	else
 		arm_smmu_ops.pgsize_bitmap |= smmu->pgsize_bitmap;
 
-	if (arm_smmu_sva_supported(smmu))
-		smmu->features |= ARM_SMMU_FEAT_SVA;
-
-	if (disable_msipolling)
-		smmu->options &= ~ARM_SMMU_OPT_MSIPOLL;
-
-	if (arm_smmu_ops.pgsize_bitmap == -1UL)
-		arm_smmu_ops.pgsize_bitmap = smmu->pgsize_bitmap;
-	else
-		arm_smmu_ops.pgsize_bitmap |= smmu->pgsize_bitmap;
-
 	/* Initialise in-memory data structures */
 	ret = arm_smmu_init_structures(smmu);
 	if (ret)
@@ -3668,13 +3621,6 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 
 	/* Reset the device */
 	ret = arm_smmu_device_reset(smmu);
-	if (ret) {
-		arm_smmu_device_disable(smmu);
-		return ret;
-	}
-
-	/* Register last so it unwinds first, while the CMDQ is still up. */
-	ret = devm_add_action_or_reset(smmu->dev, arm_smmu_disable_action, smmu);
 	if (ret)
 		goto err_disable;
 

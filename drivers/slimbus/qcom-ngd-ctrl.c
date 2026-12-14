@@ -1581,7 +1581,6 @@ static void qcom_slim_ngd_notify_slaves(struct qcom_slim_ngd_ctrl *ctrl)
 
 		if (slim_get_logical_addr(sbdev))
 			dev_err(ctrl->dev, "Failed to get logical address\n");
-		put_device(&sbdev->dev);
 	}
 }
 
@@ -1936,7 +1935,7 @@ static int of_qcom_slim_ngd_register(struct device *parent,
 			of_node_put(node);
 			return ret;
 		}
-		ngd->pdev->dev.of_node = of_node_get(node);
+		ngd->pdev->dev.of_node = node;
 		ctrl->ngd = ngd;
 
 		ret = platform_device_add(ngd->pdev);
@@ -2048,9 +2047,9 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 	if (IS_ERR(ctrl->base))
 		return PTR_ERR(ctrl->base);
 
-	irq = platform_get_irq(pdev, 0);
-	if (irq < 0)
-		return irq;
+	ret = platform_get_irq(pdev, 0);
+	if (ret < 0)
+		return ret;
 
 	ctrl->irq = ret;
 	ret = devm_request_irq(dev, ctrl->irq, qcom_slim_ngd_interrupt,
@@ -2158,23 +2157,12 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 	init_completion(&ctrl->sync_done);
 	init_completion(&ctrl->tx_sent);
 
-	INIT_WORK(&ctrl->m_work, qcom_slim_ngd_master_worker);
-	INIT_WORK(&ctrl->ngd_up_work, qcom_slim_ngd_up_worker);
-
-	ctrl->mwq = create_singlethread_workqueue("ngd_master");
-	if (!ctrl->mwq)
-		return dev_err_probe(dev, -ENOMEM, "Failed to start master worker\n");
-
 	ctrl->pdr = pdr_handle_alloc(slim_pd_status, ctrl);
 	if (IS_ERR(ctrl->pdr)) {
 		ret = dev_err_probe(dev, PTR_ERR(ctrl->pdr),
 				    "Failed to init PDR handle ret:%d\n", ret);
 		goto err_pdr_alloc;
 	}
-
-	ret = of_qcom_slim_ngd_register(dev, ctrl);
-	if (ret)
-		goto err_pdr_release;
 
 	pds = pdr_add_lookup(ctrl->pdr, "avs/audio", "msm/adsp/audio_pd");
 	if (IS_ERR(pds) && PTR_ERR(pds) != -EALREADY) {
@@ -2195,7 +2183,8 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 err_pdr_lookup:
 	pdr_handle_release(ctrl->pdr);
 
-	enable_irq(irq);
+err_pdr_alloc:
+	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
 
 remove_ipc_sysfs:
 	if (ctrl->ipc_slimbus_log)
@@ -2225,13 +2214,14 @@ static void qcom_slim_ngd_remove(struct platform_device *pdev)
 {
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 
-	pm_runtime_dont_use_autosuspend(&pdev->dev);
 	pm_runtime_disable(&pdev->dev);
 	pdr_handle_release(ctrl->pdr);
 	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
 	slim_unregister_controller(&ctrl->ctrl);
 	qcom_slim_ngd_exit_dma(ctrl);
 	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
+	if (ctrl->mwq)
+		destroy_workqueue(ctrl->mwq);
 
 	kfree(ctrl->ngd);
 	ctrl->ngd = NULL;
@@ -2312,28 +2302,6 @@ static struct platform_driver qcom_slim_ngd_driver = {
 	},
 };
 
-static int qcom_slim_ngd_init(void)
-{
-	int ret;
-
-	ret = platform_driver_register(&qcom_slim_ngd_driver);
-	if (ret)
-		return ret;
-
-	ret = platform_driver_register(&qcom_slim_ngd_ctrl_driver);
-	if (ret)
-		platform_driver_unregister(&qcom_slim_ngd_driver);
-
-	return ret;
-}
-
-static void qcom_slim_ngd_exit(void)
-{
-	platform_driver_unregister(&qcom_slim_ngd_ctrl_driver);
-	platform_driver_unregister(&qcom_slim_ngd_driver);
-}
-
-module_init(qcom_slim_ngd_init);
-module_exit(qcom_slim_ngd_exit);
+module_platform_driver(qcom_slim_ngd_ctrl_driver);
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("Qualcomm SLIMBus NGD controller");

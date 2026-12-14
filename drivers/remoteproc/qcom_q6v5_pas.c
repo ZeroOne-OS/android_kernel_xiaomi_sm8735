@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Qualcomm Peripheral Authentication Service remoteproc driver
+ * Qualcomm ADSP/SLPI Peripheral Image Loader for MSM8974 and MSM8996
  *
  * Copyright (C) 2016 Linaro Ltd
  * Copyright (C) 2014 Sony Mobile Communications AB
@@ -98,7 +98,6 @@ struct adsp_data {
 	int pas_id;
 	int dtb_pas_id;
 	int lite_pas_id;
-	int lite_dtb_pas_id;
 	unsigned int minidump_id;
 	bool both_dumps;
 	bool uses_elf64;
@@ -123,7 +122,7 @@ struct adsp_data {
 	bool early_boot;
 };
 
-struct qcom_pas {
+struct qcom_adsp {
 	struct device *dev;
 	struct device *minidump_dev;
 	struct rproc *rproc;
@@ -148,7 +147,6 @@ struct qcom_pas {
 	int pas_id;
 	int dtb_pas_id;
 	int lite_pas_id;
-	int lite_dtb_pas_id;
 	unsigned int minidump_id;
 	bool both_dumps;
 	int crash_reason_smem;
@@ -268,7 +266,7 @@ custom_segment_dump:
 void adsp_segment_dump(struct rproc *rproc, struct rproc_dump_segment *segment,
 		     void *dest, size_t offset, size_t size)
 {
-	struct qcom_pas *pas = rproc->priv;
+	struct qcom_adsp *adsp = rproc->priv;
 	int total_offset;
 
 	total_offset = segment->da + segment->offset + offset - adsp->mem_phys;
@@ -285,9 +283,9 @@ void adsp_segment_dump(struct rproc *rproc, struct rproc_dump_segment *segment,
 	memset(dest, 0xff, size);
 }
 
-static void qcom_pas_minidump(struct rproc *rproc)
+static void adsp_minidump(struct rproc *rproc)
 {
-	struct qcom_pas *pas = rproc->priv;
+	struct qcom_adsp *adsp = rproc->priv;
 
 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_minidump", "enter");
 
@@ -358,8 +356,8 @@ unroll_pd_votes:
 	return ret;
 };
 
-static void qcom_pas_pds_disable(struct qcom_pas *pas, struct device **pds,
-				 size_t pd_count)
+static void adsp_pds_disable(struct qcom_adsp *adsp, struct device **pds,
+			     size_t pd_count)
 {
 	int i;
 
@@ -369,20 +367,20 @@ static void qcom_pas_pds_disable(struct qcom_pas *pas, struct device **pds,
 	}
 }
 
-static int qcom_pas_shutdown_poll_decrypt(struct qcom_pas *pas)
+static int adsp_shutdown_poll_decrypt(struct qcom_adsp *adsp)
 {
 	unsigned int retry_num = 50;
 	int ret;
 
 	do {
-		msleep(QCOM_PAS_DECRYPT_SHUTDOWN_DELAY_MS);
-		ret = qcom_scm_pas_shutdown(pas->pas_id);
+		msleep(ADSP_DECRYPT_SHUTDOWN_DELAY_MS);
+		ret = qcom_scm_pas_shutdown(adsp->pas_id);
 	} while (ret == -EINVAL && --retry_num);
 
 	return ret;
 }
 
-static int qcom_pas_unprepare(struct rproc *rproc)
+static int adsp_unprepare(struct rproc *rproc)
 {
 	struct qcom_adsp *adsp = rproc->priv;
 	struct device *dev = NULL;
@@ -391,7 +389,7 @@ static int qcom_pas_unprepare(struct rproc *rproc)
 	if (adsp->dma_phys_below_32b)
 		dev = adsp->dev;
 	/*
-	 * qcom_pas_load() did pass the PAS context to the SCM driver for storing
+	 * adsp_load() did pass pas_metadata to the SCM driver for storing
 	 * metadata context. It might have been released already if
 	 * auth_and_reset() was successful, but in other cases clean it up
 	 * here.
@@ -438,13 +436,11 @@ static int adsp_load(struct rproc *rproc, const struct firmware *fw)
 	if (adsp->dma_phys_below_32b)
 		dev = adsp->dev;
 
-	/* Store firmware handle to be used in qcom_pas_start() */
-	pas->firmware = fw;
+	/* Store firmware handle to be used in adsp_start() */
+	adsp->firmware = fw;
 
-	if (pas->lite_pas_id)
-		ret = qcom_scm_pas_shutdown(pas->lite_pas_id);
-	if (pas->lite_dtb_pas_id)
-		qcom_scm_pas_shutdown(pas->lite_dtb_pas_id);
+	if (adsp->lite_pas_id)
+		ret = qcom_scm_pas_shutdown(adsp->lite_pas_id);
 
 	qcom_q6v5_pas_set_bw(&adsp->q6v5, UINT_MAX, UINT_MAX);
 	if (adsp->dtb_pas_id) {
@@ -461,16 +457,12 @@ static int adsp_load(struct rproc *rproc, const struct firmware *fw)
 		if (ret)
 			goto release_dtb_firmware;
 
-		ret = qcom_mdt_load_no_init(
-					pas->dev, pas->dtb_firmware, pas->dtb_firmware_name,
-					pas->dtb_pas_id, pas->dtb_mem_region,
-					pas->dtb_mem_phys, pas->dtb_mem_size,
-					&pas->dtb_mem_reloc);
-		if (ret) {
-			qcom_pas_metadata_release(pas->dtb_pas_ctx);
-			release_firmware(pas->dtb_firmware);
-			return ret;
-		}
+		ret = qcom_mdt_load_no_init(adsp->dev, adsp->dtb_firmware, adsp->dtb_firmware_name,
+					    adsp->dtb_pas_id, adsp->dtb_mem_region,
+					    adsp->dtb_mem_phys, adsp->dtb_mem_size,
+					    &adsp->dtb_mem_reloc);
+		if (ret)
+			goto release_dtb_metadata;
 	}
 
 	if (adsp->q6_subdev) {
@@ -810,7 +802,7 @@ static int adsp_start(struct rproc *rproc)
 	if (adsp->dma_phys_below_32b)
 		dev = adsp->dev;
 
-	ret = qcom_q6v5_prepare(&pas->q6v5);
+	ret = qcom_q6v5_prepare(&adsp->q6v5);
 	if (ret)
 		goto exit_start;
 
@@ -822,26 +814,26 @@ static int adsp_start(struct rproc *rproc)
 	}
 	adsp->region_assigned = true;
 
-	ret = qcom_pas_pds_enable(pas, pas->proxy_pds, pas->proxy_pd_count);
+	ret = adsp_pds_enable(adsp, adsp->proxy_pds, adsp->proxy_pd_count);
 	if (ret < 0)
 		goto unassign_memory;
 
-	ret = clk_prepare_enable(pas->xo);
+	ret = clk_prepare_enable(adsp->xo);
 	if (ret)
 		goto disable_proxy_pds;
 
-	ret = clk_prepare_enable(pas->aggre2_clk);
+	ret = clk_prepare_enable(adsp->aggre2_clk);
 	if (ret)
 		goto disable_xo_clk;
 
-	if (pas->cx_supply) {
-		ret = regulator_enable(pas->cx_supply);
+	if (adsp->cx_supply) {
+		ret = regulator_enable(adsp->cx_supply);
 		if (ret)
 			goto disable_aggre2_clk;
 	}
 
-	if (pas->px_supply) {
-		ret = regulator_enable(pas->px_supply);
+	if (adsp->px_supply) {
+		ret = regulator_enable(adsp->px_supply);
 		if (ret)
 			goto disable_cx_supply;
 	}
@@ -890,9 +882,9 @@ static int adsp_start(struct rproc *rproc)
 	if (ret)
 		goto disable_regulator;
 
-	ret = qcom_mdt_load_no_init(pas->dev, pas->firmware, rproc->firmware, pas->pas_id,
-				    pas->mem_region, pas->mem_phys, pas->mem_size,
-				    &pas->mem_reloc);
+	ret = qcom_mdt_load_no_init(adsp->dev, adsp->firmware, rproc->firmware, adsp->pas_id,
+				    adsp->mem_region, adsp->mem_phys, adsp->mem_size,
+				    &adsp->mem_reloc);
 	if (ret)
 		goto unlock_pas_metadata;
 
@@ -943,15 +935,15 @@ release_pas_metadata:
 disable_regulator:
 	disable_regulators(adsp);
 disable_px_supply:
-	if (pas->px_supply)
-		regulator_disable(pas->px_supply);
+	if (adsp->px_supply)
+		regulator_disable(adsp->px_supply);
 disable_cx_supply:
-	if (pas->cx_supply)
-		regulator_disable(pas->cx_supply);
+	if (adsp->cx_supply)
+		regulator_disable(adsp->cx_supply);
 disable_aggre2_clk:
-	clk_disable_unprepare(pas->aggre2_clk);
+	clk_disable_unprepare(adsp->aggre2_clk);
 disable_xo_clk:
-	clk_disable_unprepare(pas->xo);
+	clk_disable_unprepare(adsp->xo);
 disable_proxy_pds:
 	adsp_pds_disable(adsp, adsp->proxy_pds, adsp->proxy_pd_count);
 unassign_memory:
@@ -1378,9 +1370,9 @@ static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
 	adsp_pds_disable(adsp, adsp->proxy_pds, adsp->proxy_pd_count);
 }
 
-static int qcom_pas_stop(struct rproc *rproc)
+static int adsp_stop(struct rproc *rproc)
 {
-	struct qcom_pas *pas = rproc->priv;
+	struct qcom_adsp *adsp = rproc->priv;
 	int handover;
 	int i, ret = 0;
 
@@ -1400,9 +1392,9 @@ static int qcom_pas_stop(struct rproc *rproc)
 		}
 	}
 
-	ret = qcom_q6v5_request_stop(&pas->q6v5, pas->sysmon);
+	ret = qcom_q6v5_request_stop(&adsp->q6v5, adsp->sysmon);
 	if (ret == -ETIMEDOUT)
-		dev_err(pas->dev, "timed out on wait\n");
+		dev_err(adsp->dev, "timed out on wait\n");
 
 	qcom_q6v5_pas_set_bw(&adsp->q6v5, UINT_MAX, UINT_MAX);
 	ret = qcom_scm_pas_shutdown(adsp->pas_id);
@@ -1412,8 +1404,8 @@ static int qcom_pas_stop(struct rproc *rproc)
 	if (ret)
 		panic("Panicking, remoteproc %s failed to shutdown.\n", rproc->name);
 
-	if (pas->dtb_pas_id) {
-		ret = qcom_scm_pas_shutdown(pas->dtb_pas_id);
+	if (adsp->dtb_pas_id) {
+		ret = qcom_scm_pas_shutdown(adsp->dtb_pas_id);
 		if (ret)
 			panic("Panicking, remoteproc %s dtb failed to shutdown.\n", rproc->name);
 	}
@@ -1421,10 +1413,10 @@ static int qcom_pas_stop(struct rproc *rproc)
 	qcom_q6v5_pas_set_bw(&adsp->q6v5, 0, 0);
 	handover = qcom_q6v5_unprepare(&adsp->q6v5);
 	if (handover)
-		qcom_pas_handover(&pas->q6v5);
+		qcom_pas_handover(&adsp->q6v5);
 
-	if (pas->smem_host_id)
-		ret = qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);
+	if (adsp->smem_host_id)
+		ret = qcom_smem_bust_hwspin_lock_by_host(adsp->smem_host_id);
 
 	add_mpss_dsm_mem_ssr_dump(adsp);
 
@@ -1448,9 +1440,9 @@ static int qcom_pas_stop(struct rproc *rproc)
 	return ret;
 }
 
-static void *qcom_pas_da_to_va(struct rproc *rproc, u64 da, size_t len, bool *is_iomem)
+static void *adsp_da_to_va(struct rproc *rproc, u64 da, size_t len, bool *is_iomem)
 {
-	struct qcom_pas *pas = rproc->priv;
+	struct qcom_adsp *adsp = rproc->priv;
 	int offset;
 
 	offset = da - adsp->mem_phys;
@@ -1460,14 +1452,14 @@ static void *qcom_pas_da_to_va(struct rproc *rproc, u64 da, size_t len, bool *is
 	if (is_iomem)
 		*is_iomem = true;
 
-	return pas->mem_region + offset;
+	return adsp->mem_region + offset;
 }
 
-static unsigned long qcom_pas_panic(struct rproc *rproc)
+static unsigned long adsp_panic(struct rproc *rproc)
 {
-	struct qcom_pas *pas = rproc->priv;
+	struct qcom_adsp *adsp = rproc->priv;
 
-	return qcom_q6v5_panic(&pas->q6v5);
+	return qcom_q6v5_panic(&adsp->q6v5);
 }
 
 /*
@@ -1607,11 +1599,11 @@ static const struct rproc_ops adsp_ops = {
 	.attach = adsp_attach,
 };
 
-static const struct rproc_ops qcom_pas_minidump_ops = {
-	.unprepare = qcom_pas_unprepare,
-	.start = qcom_pas_start,
-	.stop = qcom_pas_stop,
-	.da_to_va = qcom_pas_da_to_va,
+static const struct rproc_ops adsp_minidump_ops = {
+	.unprepare = adsp_unprepare,
+	.start = adsp_start,
+	.stop = adsp_stop,
+	.da_to_va = adsp_da_to_va,
 	.parse_fw = qcom_register_dump_segments,
 	.load = adsp_load,
 	.panic = adsp_panic,
@@ -1619,40 +1611,25 @@ static const struct rproc_ops qcom_pas_minidump_ops = {
 	.coredump = adsp_minidump,
 };
 
-static int qcom_pas_init_clock(struct qcom_pas *pas)
+static int adsp_init_clock(struct qcom_adsp *adsp)
 {
-	pas->xo = devm_clk_get(pas->dev, "xo");
-	if (IS_ERR(pas->xo))
-		return dev_err_probe(pas->dev, PTR_ERR(pas->xo),
-				     "failed to get xo clock");
+	int ret;
 
-	pas->aggre2_clk = devm_clk_get_optional(pas->dev, "aggre2");
-	if (IS_ERR(pas->aggre2_clk))
-		return dev_err_probe(pas->dev, PTR_ERR(pas->aggre2_clk),
-				     "failed to get aggre2 clock");
-
-	return 0;
-}
-
-static int qcom_pas_init_regulator(struct qcom_pas *pas)
-{
-	pas->cx_supply = devm_regulator_get_optional(pas->dev, "cx");
-	if (IS_ERR(pas->cx_supply)) {
-		if (PTR_ERR(pas->cx_supply) == -ENODEV)
-			pas->cx_supply = NULL;
-		else
-			return PTR_ERR(pas->cx_supply);
+	adsp->xo = devm_clk_get(adsp->dev, "xo");
+	if (IS_ERR(adsp->xo)) {
+		ret = PTR_ERR(adsp->xo);
+		if (ret != -EPROBE_DEFER)
+			dev_err(adsp->dev, "failed to get xo clock");
+		return ret;
 	}
 
-	if (pas->cx_supply)
-		regulator_set_load(pas->cx_supply, 100000);
-
-	pas->px_supply = devm_regulator_get_optional(pas->dev, "px");
-	if (IS_ERR(pas->px_supply)) {
-		if (PTR_ERR(pas->px_supply) == -ENODEV)
-			pas->px_supply = NULL;
-		else
-			return PTR_ERR(pas->px_supply);
+	adsp->aggre2_clk = devm_clk_get_optional(adsp->dev, "aggre2");
+	if (IS_ERR(adsp->aggre2_clk)) {
+		ret = PTR_ERR(adsp->aggre2_clk);
+		if (ret != -EPROBE_DEFER)
+			dev_err(adsp->dev,
+				"failed to get aggre2 clock");
+		return ret;
 	}
 
 	return 0;
@@ -1721,15 +1698,15 @@ static int adsp_pds_attach(struct device *dev, struct device **devs,
 	if (!pd_names)
 		return 0;
 
-	while (pd_names[num_pds])
-		num_pds++;
-
 	/* Handle single power domain */
-	if (num_pds == 1 && dev->pm_domain) {
+	if (dev->pm_domain) {
 		devs[0] = dev;
 		pm_runtime_enable(dev);
 		return 1;
 	}
+
+	while (pd_names[num_pds])
+		num_pds++;
 
 	for (i = 0; i < num_pds; i++) {
 		devs[i] = dev_pm_domain_attach_by_name(dev, pd_names[i]);
@@ -1748,13 +1725,14 @@ unroll_attach:
 	return ret;
 };
 
-static void qcom_pas_pds_detach(struct qcom_pas *pas, struct device **pds, size_t pd_count)
+static void adsp_pds_detach(struct qcom_adsp *adsp, struct device **pds,
+			    size_t pd_count)
 {
-	struct device *dev = pas->dev;
+	struct device *dev = adsp->dev;
 	int i;
 
 	/* Handle single power domain */
-	if (pd_count == 1 && dev->pm_domain) {
+	if (dev->pm_domain && pd_count) {
 		pm_runtime_disable(dev);
 		return;
 	}
@@ -1763,57 +1741,57 @@ static void qcom_pas_pds_detach(struct qcom_pas *pas, struct device **pds, size_
 		dev_pm_domain_detach(pds[i], false);
 }
 
-static int qcom_pas_alloc_memory_region(struct qcom_pas *pas)
+static int adsp_alloc_memory_region(struct qcom_adsp *adsp)
 {
 	struct reserved_mem *rmem;
 	struct device_node *node;
 	int i, mem_idx;
 	bool has_dtb = false;
 
-	node = of_parse_phandle(pas->dev->of_node, "memory-region", 0);
+	node = of_parse_phandle(adsp->dev->of_node, "memory-region", 0);
 	if (!node) {
-		dev_err(pas->dev, "no memory-region specified\n");
+		dev_err(adsp->dev, "no memory-region specified\n");
 		return -EINVAL;
 	}
 
 	rmem = of_reserved_mem_lookup(node);
 	of_node_put(node);
 	if (!rmem) {
-		dev_err(pas->dev, "unable to resolve memory-region\n");
+		dev_err(adsp->dev, "unable to resolve memory-region\n");
 		return -EINVAL;
 	}
 
-	pas->mem_phys = pas->mem_reloc = rmem->base;
-	pas->mem_size = rmem->size;
-	pas->mem_region = devm_ioremap_wc(pas->dev, pas->mem_phys, pas->mem_size);
-	if (!pas->mem_region) {
-		dev_err(pas->dev, "unable to map memory region: %pa+%zx\n",
-			&rmem->base, pas->mem_size);
+	adsp->mem_phys = adsp->mem_reloc = rmem->base;
+	adsp->mem_size = rmem->size;
+	adsp->mem_region = devm_ioremap_wc(adsp->dev, adsp->mem_phys, adsp->mem_size);
+	if (!adsp->mem_region) {
+		dev_err(adsp->dev, "unable to map memory region: %pa+%zx\n",
+			&rmem->base, adsp->mem_size);
 		return -EBUSY;
 	}
 
-	if (!pas->dtb_pas_id)
+	if (!adsp->dtb_pas_id)
 		return 0;
 
-	node = of_parse_phandle(pas->dev->of_node, "memory-region", 1);
+	node = of_parse_phandle(adsp->dev->of_node, "memory-region", 1);
 	if (!node) {
-		dev_err(pas->dev, "no dtb memory-region specified\n");
+		dev_err(adsp->dev, "no dtb memory-region specified\n");
 		return -EINVAL;
 	}
 
 	rmem = of_reserved_mem_lookup(node);
 	of_node_put(node);
 	if (!rmem) {
-		dev_err(pas->dev, "unable to resolve dtb memory-region\n");
+		dev_err(adsp->dev, "unable to resolve dtb memory-region\n");
 		return -EINVAL;
 	}
 
-	pas->dtb_mem_phys = pas->dtb_mem_reloc = rmem->base;
-	pas->dtb_mem_size = rmem->size;
-	pas->dtb_mem_region = devm_ioremap_wc(pas->dev, pas->dtb_mem_phys, pas->dtb_mem_size);
-	if (!pas->dtb_mem_region) {
-		dev_err(pas->dev, "unable to map dtb memory region: %pa+%zx\n",
-			&rmem->base, pas->dtb_mem_size);
+	adsp->dtb_mem_phys = adsp->dtb_mem_reloc = rmem->base;
+	adsp->dtb_mem_size = rmem->size;
+	adsp->dtb_mem_region = devm_ioremap_wc(adsp->dev, adsp->dtb_mem_phys, adsp->dtb_mem_size);
+	if (!adsp->dtb_mem_region) {
+		dev_err(adsp->dev, "unable to map dtb memory region: %pa+%zx\n",
+			&rmem->base, adsp->dtb_mem_size);
 		return -EBUSY;
 	}
 
@@ -2145,10 +2123,10 @@ static bool adsp_use_early_boot(struct qcom_adsp *adsp, bool early_boot,
 	return !!(*flag & EARLY_BOOT_SMEM_BIT);
 }
 
-static int qcom_pas_probe(struct platform_device *pdev)
+static int adsp_probe(struct platform_device *pdev)
 {
-	const struct qcom_pas_data *desc;
-	struct qcom_pas *pas;
+	const struct adsp_data *desc;
+	struct qcom_adsp *adsp;
 	struct rproc *rproc;
 	const char *fw_name, *dtb_fw_name = NULL;
 	const struct rproc_ops *ops = &adsp_ops;
@@ -2178,9 +2156,9 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	}
 
 	if (desc->minidump_id)
-		ops = &qcom_pas_minidump_ops;
+		ops = &adsp_minidump_ops;
 
-	rproc = devm_rproc_alloc(&pdev->dev, desc->sysmon_name, ops, fw_name, sizeof(*pas));
+	rproc = devm_rproc_alloc(&pdev->dev, pdev->name, ops, fw_name, sizeof(*adsp));
 
 	if (!rproc) {
 		dev_err(&pdev->dev, "unable to allocate remoteproc\n");
@@ -2215,8 +2193,8 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	adsp->q6_subdev_count = desc->q6_subdev_count;
 
 	if (dtb_fw_name) {
-		pas->dtb_firmware_name = dtb_fw_name;
-		pas->dtb_pas_id = desc->dtb_pas_id;
+		adsp->dtb_firmware_name = dtb_fw_name;
+		adsp->dtb_pas_id = desc->dtb_pas_id;
 	}
 
 	adsp_parse_subdev_fw(adsp);
@@ -2231,7 +2209,7 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	if (ret)
 		goto free_rproc;
 
-	ret = qcom_pas_alloc_memory_region(pas);
+	ret = adsp_alloc_memory_region(adsp);
 	if (ret)
 		goto free_rproc;
 
@@ -2239,13 +2217,13 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	if (ret)
 		goto free_rproc;
 
-	ret = qcom_pas_init_clock(pas);
+	ret = adsp_init_clock(adsp);
 	if (ret)
-		goto unassign_mem;
+		goto free_rproc;
 
-	ret = qcom_pas_init_regulator(pas);
+	ret = adsp_init_regulator(adsp);
 	if (ret)
-		goto unassign_mem;
+		goto free_rproc;
 
 	ret = bus_bw_init(adsp);
 	if (ret)
@@ -2254,8 +2232,8 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	ret = adsp_pds_attach(&pdev->dev, adsp->proxy_pds,
 			      desc->proxy_pd_names);
 	if (ret < 0)
-		goto unassign_mem;
-	pas->proxy_pd_count = ret;
+		goto free_rproc;
+	adsp->proxy_pd_count = ret;
 
 	ret = qcom_q6v5_init(&adsp->q6v5, pdev, rproc, desc->crash_reason_smem,
 			     desc->crash_reason_stack, desc->smem_host_id,
@@ -2376,16 +2354,14 @@ destroy_minidump_dev:
 remove_subdevs:
 	qcom_remove_sysmon_subdev(adsp->sysmon);
 detach_proxy_pds:
-	qcom_pas_pds_detach(pas, pas->proxy_pds, pas->proxy_pd_count);
-unassign_mem:
-	qcom_pas_unassign_memory_region(pas);
+	adsp_pds_detach(adsp, adsp->proxy_pds, adsp->proxy_pd_count);
 free_rproc:
-	device_init_wakeup(pas->dev, false);
+	device_init_wakeup(adsp->dev, false);
 
 	return ret;
 }
 
-static void qcom_pas_remove(struct platform_device *pdev)
+static void adsp_remove(struct platform_device *pdev)
 {
 	struct qcom_adsp *adsp = platform_get_drvdata(pdev);
 	int i;
@@ -2411,7 +2387,7 @@ static void qcom_pas_remove(struct platform_device *pdev)
 	device_init_wakeup(adsp->dev, false);
 }
 
-static const struct qcom_pas_data adsp_resource_init = {
+static const struct adsp_data adsp_resource_init = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2421,24 +2397,7 @@ static const struct qcom_pas_data adsp_resource_init = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data sa8775p_adsp_resource = {
-	.crash_reason_smem = 423,
-	.firmware_name = "adsp.mbn",
-	.pas_id = 1,
-	.minidump_id = 5,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"lcx",
-		"lmx",
-		NULL
-	},
-	.load_state = "adsp",
-	.ssr_name = "lpass",
-	.sysmon_name = "adsp",
-	.ssctl_id = 0x14,
-};
-
-static const struct qcom_pas_data sdm845_adsp_resource_init = {
+static const struct adsp_data sdm845_adsp_resource_init = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2449,7 +2408,7 @@ static const struct qcom_pas_data sdm845_adsp_resource_init = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data sm6350_adsp_resource = {
+static const struct adsp_data sm6350_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2465,7 +2424,7 @@ static const struct qcom_pas_data sm6350_adsp_resource = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data sm6375_mpss_resource = {
+static const struct adsp_data sm6375_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.pas_id = 4,
@@ -2480,7 +2439,7 @@ static const struct qcom_pas_data sm6375_mpss_resource = {
 	.ssctl_id = 0x12,
 };
 
-static const struct qcom_pas_data sm8150_adsp_resource = {
+static const struct adsp_data sm8150_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2495,24 +2454,7 @@ static const struct qcom_pas_data sm8150_adsp_resource = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data sm8250_adsp_resource = {
-	.crash_reason_smem = 423,
-	.firmware_name = "adsp.mdt",
-	.pas_id = 1,
-	.minidump_id = 5,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"lcx",
-		"lmx",
-		NULL
-	},
-	.load_state = "adsp",
-	.ssr_name = "lpass",
-	.sysmon_name = "adsp",
-	.ssctl_id = 0x14,
-};
-
-static const struct qcom_pas_data sm8350_adsp_resource = {
+static const struct adsp_data sm8250_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2528,7 +2470,23 @@ static const struct qcom_pas_data sm8350_adsp_resource = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data msm8996_adsp_resource = {
+static const struct adsp_data sm8350_adsp_resource = {
+	.crash_reason_smem = 423,
+	.firmware_name = "adsp.mdt",
+	.pas_id = 1,
+	.auto_boot = true,
+	.proxy_pd_names = (char*[]){
+		"lcx",
+		"lmx",
+		NULL
+	},
+	.load_state = "adsp",
+	.ssr_name = "lpass",
+	.sysmon_name = "adsp",
+	.ssctl_id = 0x14,
+};
+
+static const struct adsp_data msm8996_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.pas_id = 1,
@@ -2542,7 +2500,7 @@ static const struct qcom_pas_data msm8996_adsp_resource = {
 	.ssctl_id = 0x14,
 };
 
-static const struct qcom_pas_data cdsp_resource_init = {
+static const struct adsp_data cdsp_resource_init = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2552,43 +2510,7 @@ static const struct qcom_pas_data cdsp_resource_init = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sa8775p_cdsp0_resource = {
-	.crash_reason_smem = 601,
-	.firmware_name = "cdsp0.mbn",
-	.pas_id = 18,
-	.minidump_id = 7,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"cx",
-		"mxc",
-		"nsp",
-		NULL
-	},
-	.load_state = "cdsp",
-	.ssr_name = "cdsp",
-	.sysmon_name = "cdsp",
-	.ssctl_id = 0x17,
-};
-
-static const struct qcom_pas_data sa8775p_cdsp1_resource = {
-	.crash_reason_smem = 633,
-	.firmware_name = "cdsp1.mbn",
-	.pas_id = 30,
-	.minidump_id = 20,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"cx",
-		"mxc",
-		"nsp",
-		NULL
-	},
-	.load_state = "nsp",
-	.ssr_name = "cdsp1",
-	.sysmon_name = "cdsp1",
-	.ssctl_id = 0x20,
-};
-
-static const struct qcom_pas_data sdm845_cdsp_resource_init = {
+static const struct adsp_data sdm845_cdsp_resource_init = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2599,7 +2521,7 @@ static const struct qcom_pas_data sdm845_cdsp_resource_init = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sm6350_cdsp_resource = {
+static const struct adsp_data sm6350_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2615,7 +2537,7 @@ static const struct qcom_pas_data sm6350_cdsp_resource = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sm8150_cdsp_resource = {
+static const struct adsp_data sm8150_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2630,7 +2552,7 @@ static const struct qcom_pas_data sm8150_cdsp_resource = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sm8250_cdsp_resource = {
+static const struct adsp_data sm8250_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2645,7 +2567,7 @@ static const struct qcom_pas_data sm8250_cdsp_resource = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sc8280xp_nsp0_resource = {
+static const struct adsp_data sc8280xp_nsp0_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
@@ -2659,7 +2581,7 @@ static const struct qcom_pas_data sc8280xp_nsp0_resource = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sc8280xp_nsp1_resource = {
+static const struct adsp_data sc8280xp_nsp1_resource = {
 	.crash_reason_smem = 633,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 30,
@@ -2673,14 +2595,13 @@ static const struct qcom_pas_data sc8280xp_nsp1_resource = {
 	.ssctl_id = 0x20,
 };
 
-static const struct qcom_pas_data x1e80100_adsp_resource = {
+static const struct adsp_data x1e80100_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.dtb_firmware_name = "adsp_dtb.mdt",
 	.pas_id = 1,
 	.dtb_pas_id = 0x24,
 	.lite_pas_id = 0x1f,
-	.lite_dtb_pas_id = 0x29,
 	.minidump_id = 5,
 	.load_state = "adsp",
 	.ssr_name = "lpass",
@@ -2691,7 +2612,7 @@ static const struct qcom_pas_data x1e80100_adsp_resource = {
 	.smem_host_id = 2,
 };
 
-static const struct qcom_pas_data x1e80100_cdsp_resource = {
+static const struct adsp_data x1e80100_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.dtb_firmware_name = "cdsp_dtb.mdt",
@@ -2707,11 +2628,10 @@ static const struct qcom_pas_data x1e80100_cdsp_resource = {
 	.smem_host_id = 5,
 };
 
-static const struct qcom_pas_data sm8350_cdsp_resource = {
+static const struct adsp_data sm8350_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.pas_id = 18,
-	.minidump_id = 7,
 	.auto_boot = true,
 	.proxy_pd_names = (char*[]){
 		"cx",
@@ -2724,41 +2644,7 @@ static const struct qcom_pas_data sm8350_cdsp_resource = {
 	.ssctl_id = 0x17,
 };
 
-static const struct qcom_pas_data sa8775p_gpdsp0_resource = {
-	.crash_reason_smem = 640,
-	.firmware_name = "gpdsp0.mbn",
-	.pas_id = 39,
-	.minidump_id = 21,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"cx",
-		"mxc",
-		NULL
-	},
-	.load_state = "gpdsp0",
-	.ssr_name = "gpdsp0",
-	.sysmon_name = "gpdsp0",
-	.ssctl_id = 0x21,
-};
-
-static const struct qcom_pas_data sa8775p_gpdsp1_resource = {
-	.crash_reason_smem = 641,
-	.firmware_name = "gpdsp1.mbn",
-	.pas_id = 40,
-	.minidump_id = 22,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"cx",
-		"mxc",
-		NULL
-	},
-	.load_state = "gpdsp1",
-	.ssr_name = "gpdsp1",
-	.sysmon_name = "gpdsp1",
-	.ssctl_id = 0x22,
-};
-
-static const struct qcom_pas_data mpss_resource_init = {
+static const struct adsp_data mpss_resource_init = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.pas_id = 4,
@@ -2775,7 +2661,7 @@ static const struct qcom_pas_data mpss_resource_init = {
 	.ssctl_id = 0x12,
 };
 
-static const struct qcom_pas_data sc8180x_mpss_resource = {
+static const struct adsp_data sc8180x_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.pas_id = 4,
@@ -2791,7 +2677,7 @@ static const struct qcom_pas_data sc8180x_mpss_resource = {
 	.ssctl_id = 0x12,
 };
 
-static const struct qcom_pas_data msm8996_slpi_resource_init = {
+static const struct adsp_data msm8996_slpi_resource_init = {
 	.crash_reason_smem = 424,
 	.firmware_name = "slpi.mdt",
 	.pas_id = 12,
@@ -2805,7 +2691,7 @@ static const struct qcom_pas_data msm8996_slpi_resource_init = {
 	.ssctl_id = 0x16,
 };
 
-static const struct qcom_pas_data sdm845_slpi_resource_init = {
+static const struct adsp_data sdm845_slpi_resource_init = {
 	.crash_reason_smem = 424,
 	.firmware_name = "slpi.mdt",
 	.pas_id = 12,
@@ -2821,7 +2707,7 @@ static const struct qcom_pas_data sdm845_slpi_resource_init = {
 	.ssctl_id = 0x16,
 };
 
-static const struct qcom_pas_data wcss_resource_init = {
+static const struct adsp_data wcss_resource_init = {
 	.crash_reason_smem = 421,
 	.firmware_name = "wcnss.mdt",
 	.pas_id = 6,
@@ -2831,7 +2717,7 @@ static const struct qcom_pas_data wcss_resource_init = {
 	.ssctl_id = 0x12,
 };
 
-static const struct qcom_pas_data sdx55_mpss_resource = {
+static const struct adsp_data sdx55_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.pas_id = 4,
@@ -2846,7 +2732,7 @@ static const struct qcom_pas_data sdx55_mpss_resource = {
 	.ssctl_id = 0x22,
 };
 
-static const struct qcom_pas_data sm8450_mpss_resource = {
+static const struct adsp_data sm8450_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.pas_id = 4,
@@ -2864,7 +2750,7 @@ static const struct qcom_pas_data sm8450_mpss_resource = {
 	.ssctl_id = 0x12,
 };
 
-static const struct qcom_pas_data sm8550_adsp_resource = {
+static const struct adsp_data sm8550_adsp_resource = {
 	.crash_reason_smem = 423,
 	.firmware_name = "adsp.mdt",
 	.dtb_firmware_name = "adsp_dtb.mdt",
@@ -2884,7 +2770,7 @@ static const struct qcom_pas_data sm8550_adsp_resource = {
 	.smem_host_id = 2,
 };
 
-static const struct qcom_pas_data sm8550_cdsp_resource = {
+static const struct adsp_data sm8550_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.dtb_firmware_name = "cdsp_dtb.mdt",
@@ -2905,7 +2791,7 @@ static const struct qcom_pas_data sm8550_cdsp_resource = {
 	.smem_host_id = 5,
 };
 
-static const struct qcom_pas_data sm8550_mpss_resource = {
+static const struct adsp_data sm8550_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.dtb_firmware_name = "modem_dtb.mdt",
@@ -2929,12 +2815,11 @@ static const struct qcom_pas_data sm8550_mpss_resource = {
 	.region_assign_vmid = QCOM_SCM_VMID_MSS_MSA,
 };
 
-static const struct qcom_pas_data sc7280_wpss_resource = {
+static const struct adsp_data sc7280_wpss_resource = {
 	.crash_reason_smem = 626,
 	.firmware_name = "wpss.mdt",
 	.pas_id = 6,
-	.minidump_id = 4,
-	.auto_boot = false,
+	.auto_boot = true,
 	.proxy_pd_names = (char*[]){
 		"cx",
 		"mx",
@@ -2946,7 +2831,7 @@ static const struct qcom_pas_data sc7280_wpss_resource = {
 	.ssctl_id = 0x19,
 };
 
-static const struct qcom_pas_data sm8650_cdsp_resource = {
+static const struct adsp_data sm8650_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
 	.dtb_firmware_name = "cdsp_dtb.mdt",
@@ -2971,7 +2856,7 @@ static const struct qcom_pas_data sm8650_cdsp_resource = {
 	.region_assign_vmid = QCOM_SCM_VMID_CDSP,
 };
 
-static const struct qcom_pas_data sm8650_mpss_resource = {
+static const struct adsp_data sm8650_mpss_resource = {
 	.crash_reason_smem = 421,
 	.firmware_name = "modem.mdt",
 	.dtb_firmware_name = "modem_dtb.mdt",
@@ -4047,12 +3932,6 @@ static const struct of_device_id adsp_of_match[] = {
 	{ .compatible = "qcom,qcs404-adsp-pas", .data = &adsp_resource_init },
 	{ .compatible = "qcom,qcs404-cdsp-pas", .data = &cdsp_resource_init },
 	{ .compatible = "qcom,qcs404-wcss-pas", .data = &wcss_resource_init },
-	{ .compatible = "qcom,sa8775p-adsp-pas", .data = &sa8775p_adsp_resource},
-	{ .compatible = "qcom,sa8775p-cdsp0-pas", .data = &sa8775p_cdsp0_resource},
-	{ .compatible = "qcom,sa8775p-cdsp1-pas", .data = &sa8775p_cdsp1_resource},
-	{ .compatible = "qcom,sa8775p-gpdsp0-pas", .data = &sa8775p_gpdsp0_resource},
-	{ .compatible = "qcom,sa8775p-gpdsp1-pas", .data = &sa8775p_gpdsp1_resource},
-	{ .compatible = "qcom,sar2130p-adsp-pas", .data = &sm8350_adsp_resource},
 	{ .compatible = "qcom,sc7180-adsp-pas", .data = &sm8250_adsp_resource},
 	{ .compatible = "qcom,sc7180-mpss-pas", .data = &mpss_resource_init},
 	{ .compatible = "qcom,sc7280-adsp-pas", .data = &sm8350_adsp_resource},
@@ -4070,7 +3949,6 @@ static const struct of_device_id adsp_of_match[] = {
 	{ .compatible = "qcom,sdm845-cdsp-pas", .data = &sdm845_cdsp_resource_init},
 	{ .compatible = "qcom,sdm845-slpi-pas", .data = &sdm845_slpi_resource_init},
 	{ .compatible = "qcom,sdx55-mpss-pas", .data = &sdx55_mpss_resource},
-	{ .compatible = "qcom,sdx75-mpss-pas", .data = &sm8650_mpss_resource},
 	{ .compatible = "qcom,sm6115-adsp-pas", .data = &adsp_resource_init},
 	{ .compatible = "qcom,sm6115-cdsp-pas", .data = &cdsp_resource_init},
 	{ .compatible = "qcom,sm6115-mpss-pas", .data = &sc8180x_mpss_resource},
@@ -4177,17 +4055,17 @@ static const struct of_device_id adsp_of_match[] = {
 	{ .compatible = "qcom,diwali-modem-pas", .data = &diwali_mpss_resource},
 	{ },
 };
-MODULE_DEVICE_TABLE(of, qcom_pas_of_match);
+MODULE_DEVICE_TABLE(of, adsp_of_match);
 
-static struct platform_driver qcom_pas_driver = {
-	.probe = qcom_pas_probe,
-	.remove = qcom_pas_remove,
+static struct platform_driver adsp_driver = {
+	.probe = adsp_probe,
+	.remove_new = adsp_remove,
 	.driver = {
 		.name = "qcom_q6v5_pas",
-		.of_match_table = qcom_pas_of_match,
+		.of_match_table = adsp_of_match,
 	},
 };
 
-module_platform_driver(qcom_pas_driver);
-MODULE_DESCRIPTION("Qualcomm Peripheral Authentication Service remoteproc driver");
+module_platform_driver(adsp_driver);
+MODULE_DESCRIPTION("Qualcomm Hexagon v5 Peripheral Authentication Service driver");
 MODULE_LICENSE("GPL v2");

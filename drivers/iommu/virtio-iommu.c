@@ -1157,7 +1157,7 @@ int viommu_probe_common(struct virtio_device *vdev)
 	/* Populate the event queue with buffers */
 	ret = viommu_fill_evtq(viommu);
 	if (ret)
-		goto err_reset_vdev;
+		goto err_free_vqs;
 
 
 	vdev->priv = viommu;
@@ -1166,8 +1166,6 @@ int viommu_probe_common(struct virtio_device *vdev)
 	dev_info(dev, "page mask: %#llx\n", viommu->pgsize_bitmap);
 	return 0;
 
-err_reset_vdev:
-	virtio_reset_device(vdev);
 err_free_vqs:
 	vdev->config->del_vqs(vdev);
 

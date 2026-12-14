@@ -131,7 +131,6 @@ struct qpnp_tm_chip {
 	/* protects .thresh, .stage and chip registers */
 	struct mutex			lock;
 	bool				initialized;
-	bool				require_stage2_shutdown;
 
 	struct iio_channel		*adc;
 	const long			(*temp_map)[THRESH_COUNT][STAGE_COUNT];
@@ -403,7 +402,7 @@ static int qpnp_tm_update_critical_trip_temp(struct qpnp_tm_chip *chip,
 	WARN_ON(!mutex_is_locked(&chip->lock));
 
 	/*
-	 * Default: Stage 2 and Stage 3 shutdown enabled, thresholds at
+	 * Default: S2 and S3 shutdown enabled, thresholds at
 	 * lowest threshold set, monitoring at 25Hz
 	 */
 	reg = SHUTDOWN_CTRL1_RATE_25HZ;
@@ -418,12 +417,12 @@ static int qpnp_tm_update_critical_trip_temp(struct qpnp_tm_chip *chip,
 		chip->thresh = THRESH_MAX -
 			((stage2_threshold_max - temp) /
 			 TEMP_THRESH_STEP);
-		disable_stage2_shutdown = true;
+		disable_s2_shutdown = true;
 	} else {
 		chip->thresh = THRESH_MAX;
 
 		if (chip->adc)
-			disable_stage2_shutdown = true;
+			disable_s2_shutdown = true;
 		else
 			dev_warn(chip->dev,
 				 "No ADC is configured and critical temperature %d mC is above the maximum stage 2 threshold of %ld mC! Configuring stage 2 shutdown at %ld mC.\n",
@@ -810,23 +809,6 @@ static int qpnp_tm_probe(struct platform_device *pdev)
 		ret = qpnp_tm_temp_lite_init(chip);
 		if (ret < 0)
 			return ret;
-	}
-
-	if (chip->subtype == QPNP_TM_SUBTYPE_GEN2) {
-		dig_revision = (dig_major << 8) | dig_minor;
-		/*
-		 * Check if stage 2 automatic partial shutdown must remain
-		 * enabled to avoid potential repeated faults upon reaching
-		 * over-temperature stage 3.
-		 */
-		switch (dig_revision) {
-		case 0x0001:
-		case 0x0002:
-		case 0x0100:
-		case 0x0101:
-			chip->require_stage2_shutdown = true;
-			break;
-		}
 	}
 
 	/*

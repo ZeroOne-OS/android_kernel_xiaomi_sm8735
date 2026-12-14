@@ -742,10 +742,6 @@ static int qcom_flash_led_brightness_set(struct led_classdev *led_cdev,
 	if (rc < 0)
 		return rc;
 
-	rc = update_allowed_flash_current(led, &current_ma, enable);
-	if (rc < 0)
-		return rc;
-
 	rc = set_flash_current(led, current_ma, TORCH_MODE);
 	if (rc)
 		return rc;

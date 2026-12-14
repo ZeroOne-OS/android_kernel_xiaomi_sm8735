@@ -18,7 +18,6 @@
 #include <linux/kernel.h>
 #include <linux/list.h>
 #include <linux/mm.h>
-#include <linux/once.h>
 #include <linux/radix-tree.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
@@ -136,7 +135,6 @@ static struct bridge_list bridge_list_head;
 
 /* List of machines that are known to not support SHM bridge correctly. */
 static const char *const qcom_tzmem_blacklist[] = {
-	"qcom,sc7180", /* hang in rmtfs memory assignment */
 	"qcom,sc8180x",
 	"qcom,sdm670", /* failure in GPU firmware loading */
 	"qcom,sdm845", /* reset in rmtfs memory assignment */
@@ -919,7 +917,8 @@ EXPORT_SYMBOL_GPL(qcom_tzmem_inv_shm_buf);
 
 int qcom_tzmem_enable(struct device *dev)
 {
-	static int result;
+	if (qcom_tzmem_dev)
+		return -EBUSY;
 
 	qcom_tzmem_dev = dev;
 

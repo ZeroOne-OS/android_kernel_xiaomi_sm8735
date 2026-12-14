@@ -32,7 +32,6 @@
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
-#include <linux/minmax.h>
 #include <linux/module.h>
 #include <linux/mm.h>
 #include <linux/mutex.h>
@@ -77,7 +76,6 @@ struct ffa_drv_info {
 	bool mem_ops_native;
 	bool msg_direct_req2_supp;
 	bool bitmap_created;
-	bool bus_notifier_registered;
 	bool notif_enabled;
 	unsigned int sched_recv_irq;
 	unsigned int notif_pend_irq;
@@ -183,12 +181,12 @@ static int ffa_rxtx_map(phys_addr_t tx_buf, phys_addr_t rx_buf, u32 pg_cnt)
 	return 0;
 }
 
-static int ffa_rxtx_unmap(void)
+static int ffa_rxtx_unmap(u16 vm_id)
 {
 	ffa_value_t ret;
 
 	invoke_ffa_fn((ffa_value_t){
-		      .a0 = FFA_RXTX_UNMAP,
+		      .a0 = FFA_RXTX_UNMAP, .a1 = PACK_TARGET_INFO(vm_id, 0),
 		      }, &ret);
 
 	if (ret.a0 == FFA_ERROR)
@@ -657,8 +655,7 @@ ffa_setup_and_transmit(u32 func_id, void *buffer, u32 max_fragsize,
 	struct ffa_composite_mem_region *composite;
 	struct ffa_mem_region_addr_range *constituents;
 	struct ffa_mem_region_attributes *ep_mem_access;
-	u32 idx, frag_len, length, buf_sz = 0, num_entries = sg_nents(args->sg), ep_offset;
-	u32 emad_end, emad_size = ffa_emad_size_get(drv_info->version);
+	u32 idx, frag_len, length, buf_sz = 0, num_entries = sg_nents(args->sg);
 
 	mem_region->tag = args->tag;
 	mem_region->flags = args->flags;
@@ -666,8 +663,6 @@ ffa_setup_and_transmit(u32 func_id, void *buffer, u32 max_fragsize,
 	mem_region->attributes = ffa_memory_attributes_get(func_id);
 	composite_offset = ffa_mem_desc_offset(buffer, args->nattrs,
 					       drv_info->version);
-	if (composite_offset + sizeof(*composite) > max_fragsize)
-		return -ENXIO;
 
 	for (idx = 0; idx < args->nattrs; idx++) {
 		ep_mem_access = buffer +
@@ -716,7 +711,7 @@ ffa_setup_and_transmit(u32 func_id, void *buffer, u32 max_fragsize,
 			constituents = buffer;
 		}
 
-		if ((void *)constituents + sizeof(*constituents) - buffer > max_fragsize) {
+		if ((void *)constituents - buffer > max_fragsize) {
 			pr_err("Memory Region Fragment > Tx Buffer size\n");
 			return -EFAULT;
 		}
@@ -725,7 +720,7 @@ ffa_setup_and_transmit(u32 func_id, void *buffer, u32 max_fragsize,
 		constituents->pg_cnt = args->sg->length / FFA_PAGE_SIZE;
 		constituents->reserved = 0;
 		constituents++;
-		frag_len += sizeof(*constituents);
+		frag_len += sizeof(struct ffa_mem_region_addr_range);
 	} while ((args->sg = sg_next(args->sg)));
 
 	return ffa_transmit_fragment(func_id, addr, buf_sz, frag_len,
@@ -962,9 +957,8 @@ static void __do_sched_recv_cb(u16 part_id, u16 vcpu, bool is_per_vcpu)
 
 static void ffa_notification_info_get(void)
 {
-	int ids_processed, ids_count[MAX_IDS_64];
-	int idx, list, max_ids, lists_cnt;
-	bool is_64b_resp, is_native_resp;
+	int idx, list, max_ids, lists_cnt, ids_processed, ids_count[MAX_IDS_64];
+	bool is_64b_resp;
 	ffa_value_t ret;
 	u64 id_list;
 
@@ -981,7 +975,6 @@ static void ffa_notification_info_get(void)
 		}
 
 		is_64b_resp = (ret.a0 == FFA_FN64_SUCCESS);
-		is_native_resp = (ret.a0 == FFA_FN_NATIVE(SUCCESS));
 
 		ids_processed = 0;
 		lists_cnt = FIELD_GET(NOTIFICATION_INFO_GET_ID_COUNT, ret.a2);
@@ -998,16 +991,12 @@ static void ffa_notification_info_get(void)
 
 		/* Process IDs */
 		for (list = 0; list < lists_cnt; list++) {
-			int u16_idx;
 			u16 vcpu_id, part_id, *packed_id_list = (u16 *)&ret.a3;
 
 			if (ids_processed >= max_ids - 1)
 				break;
 
-			u16_idx = list_idx_to_u16_idx(ids_processed,
-						      is_native_resp);
-			part_id = packed_id_list[u16_idx];
-			ids_processed++;
+			part_id = packed_id_list[ids_processed++];
 
 			if (ids_count[list] == 1) { /* Global Notification */
 				__do_sched_recv_cb(part_id, 0, false);
@@ -1019,10 +1008,7 @@ static void ffa_notification_info_get(void)
 				if (ids_processed >= max_ids - 1)
 					break;
 
-				u16_idx = list_idx_to_u16_idx(ids_processed,
-							      is_native_resp);
-				vcpu_id = packed_id_list[u16_idx];
-				ids_processed++;
+				vcpu_id = packed_id_list[ids_processed++];
 
 				__do_sched_recv_cb(part_id, vcpu_id, true);
 			}
@@ -1070,7 +1056,7 @@ static int ffa_partition_info_get(const char *uuid_str,
 	uuid_t uuid;
 	struct ffa_partition_info *pbuf;
 
-	if (!uuid_str || uuid_parse(uuid_str, &uuid)) {
+	if (uuid_parse(uuid_str, &uuid)) {
 		pr_err("invalid uuid (%s)\n", uuid_str);
 		return -ENODEV;
 	}
@@ -1109,16 +1095,6 @@ static int ffa_sync_send_receive2(struct ffa_device *dev,
 
 	return ffa_msg_send_direct_req2(drv_info->vm_id, dev->vm_id,
 					&dev->uuid, data);
-}
-
-static int ffa_sync_send_receive2(struct ffa_device *dev, const uuid_t *uuid,
-				  struct ffa_send_direct_data2 *data)
-{
-	if (!drv_info->msg_direct_req2_supp)
-		return -EOPNOTSUPP;
-
-	return ffa_msg_send_direct_req2(drv_info->vm_id, dev->vm_id,
-					uuid, data);
 }
 
 static int ffa_memory_share(struct ffa_mem_ops_args *args)
@@ -1511,7 +1487,7 @@ static void notif_pcpu_irq_work_fn(struct work_struct *work)
 	struct ffa_drv_info *info = container_of(work, struct ffa_drv_info,
 						 notif_pcpu_work);
 
-	notif_get_and_handle(info);
+	ffa_self_notif_handle(smp_processor_id(), true, info);
 }
 
 static const struct ffa_info_ops ffa_drv_info_ops = {
@@ -1704,70 +1680,15 @@ static int ffa_setup_partitions(void)
 	struct ffa_device *ffa_dev;
 	struct ffa_partition_info *pbuf, *tpbuf;
 
-	bus_unregister_notifier(&ffa_bus_type, &ffa_bus_nb);
-	drv_info->bus_notifier_registered = false;
-}
-
-static int ffa_xa_add_partition_info(struct ffa_device *dev)
-{
-	struct ffa_dev_part_info *info;
-	struct list_head *head, *phead;
-	int ret = -ENOMEM;
-
-	phead = xa_load(&drv_info->partition_info, dev->vm_id);
-	if (phead) {
-		head = phead;
-		list_for_each_entry(info, head, node) {
-			if (info->dev == dev) {
-				pr_err("%s: duplicate dev %p part ID 0x%x\n",
-				       __func__, dev, dev->vm_id);
-				return -EEXIST;
-			}
-		}
+	if (drv_info->version == FFA_VERSION_1_0) {
+		ret = bus_register_notifier(&ffa_bus_type, &ffa_bus_nb);
+		if (ret)
+			pr_err("Failed to register FF-A bus notifiers\n");
 	}
 
-	info = kzalloc(sizeof(*info), GFP_KERNEL);
-	if (!info)
-		return ret;
-
-	rwlock_init(&info->rw_lock);
-	info->dev = dev;
-
-	if (!phead) {
-		phead = kzalloc(sizeof(*phead), GFP_KERNEL);
-		if (!phead)
-			goto free_out;
-
-		INIT_LIST_HEAD(phead);
-
-		ret = xa_insert(&drv_info->partition_info, dev->vm_id, phead,
-				GFP_KERNEL);
-		if (ret) {
-			pr_err("%s: failed to save part ID 0x%x Ret:%d\n",
-			       __func__, dev->vm_id, ret);
-			goto free_out;
-		}
-	}
-	list_add(&info->node, phead);
-	return 0;
-
-free_out:
-	kfree(phead);
-	kfree(info);
-	return ret;
-}
-
-static int ffa_setup_host_partition(int vm_id)
-{
-	struct ffa_partition_info buf = { 0 };
-	struct ffa_device *ffa_dev;
-	int ret;
-
-	buf.id = vm_id;
-	ffa_dev = ffa_device_register(&buf, &ffa_drv_ops);
-	if (!ffa_dev) {
-		pr_err("%s: failed to register host partition ID 0x%x\n",
-		       __func__, vm_id);
+	count = ffa_partition_probe(&uuid_null, &pbuf);
+	if (count <= 0) {
+		pr_info("%s: No partitions found, error %d\n", __func__, count);
 		return -EINVAL;
 	}
 
@@ -2107,7 +2028,6 @@ static int __init ffa_init(void)
 		pr_err("failed to register FFA RxTx buffers\n");
 		goto free_pages;
 	}
-	drv_info->rxtx_bufsz = rxtx_bufsz;
 
 	mutex_init(&drv_info->rx_lock);
 	mutex_init(&drv_info->tx_lock);
@@ -2122,7 +2042,6 @@ static int __init ffa_init(void)
 
 	pr_err("failed to setup partitions\n");
 	ffa_notifications_cleanup();
-	ffa_rxtx_unmap();
 free_pages:
 	if (drv_info->tx_buffer)
 		free_pages_exact(drv_info->tx_buffer, rxtx_bufsz);

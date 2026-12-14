@@ -385,8 +385,8 @@ static const struct mhi_controller_config modem_foxconn_sdx55_config = {
 
 static const struct mhi_pci_dev_info mhi_foxconn_sdx55_info = {
 	.name = "foxconn-sdx55",
-	.edl = "qcom/sdx55m/foxconn/prog_firehose_sdx55.mbn",
-	.edl_trigger = true,
+	.fw = "qcom/sdx55m/sbl1.mbn",
+	.edl = "qcom/sdx55m/edl.mbn",
 	.config = &modem_foxconn_sdx55_config,
 	.bar_num = MHI_PCI_DEFAULT_BAR_NUM,
 	.dma_data_width = 32,
@@ -759,9 +759,8 @@ static void mhi_pci_recovery_work(struct work_struct *work)
 	return;
 
 err_try_reset:
-	err = pci_try_reset_function(pdev);
-	if (err)
-		dev_err(&pdev->dev, "Recovery failed: %d\n", err);
+	if (pci_reset_function(pdev))
+		dev_err(&pdev->dev, "Recovery failed\n");
 }
 
 static void health_check(struct timer_list *t)

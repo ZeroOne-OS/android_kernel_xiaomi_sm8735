@@ -5794,7 +5794,6 @@ static int max1720x_set_alert_thresholds(struct max1720x_priv *priv)
 	ret = max1720x_regmap_read(priv, priv->regs[NNVCFG1_REG], &val);
 	if (ret < 0)
 		return ret;
-	}
 
 	val |= (1 << 3); /* Set bit 3 (D3, enAT) */
 
@@ -6001,12 +6000,6 @@ static int max1720x_init(struct max1720x_priv *priv)
 							data | MAX1720X_COMMSTAT_WR_PROT_LOCK);
 		}
 		priv->pdata->rsense = 5;
-	}
-
-	nvmem = devm_nvmem_register(dev, &nvmem_config);
-	if (IS_ERR(nvmem)) {
-		dev_err(dev, "Could not register nvmem!");
-		return PTR_ERR(nvmem);
 	}
 
 	return 0;
