@@ -71,7 +71,12 @@
  */
 #define DMA_MAPPING_ERROR		(~(dma_addr_t)0)
 
-#define DMA_BIT_MASK(n)	(((n) == 64) ? ~0ULL : ((1ULL<<(n))-1))
+/*
+ * Mask the shift count so that the n == 64 arm, never taken, doesn't trip
+ * clang's -Wshift-count-overflow in constant expressions (static
+ * initializers in the vendor modules). The value is unchanged for n = 1..64.
+ */
+#define DMA_BIT_MASK(n)	(((n) == 64) ? ~0ULL : ((1ULL<<((n) & 63))-1))
 
 struct dma_iova_state {
 	dma_addr_t addr;
