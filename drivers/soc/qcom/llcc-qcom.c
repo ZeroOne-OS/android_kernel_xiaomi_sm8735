@@ -2637,9 +2637,6 @@ static const struct llcc_slice_config pineapple_data[] = {
 	{LLCC_VIDVSP,   28,  256, 3, 1, 0xFFFFFF, 0x0, 0, 0x0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 };
 
-static const struct llcc_slice_config sun_data[] = {
-	{LLCC_CPUSS,     1, 5120, 1, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0, 1,
-						1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 static const struct llcc_slice_config tuna_data[] = {
 	{LLCC_CPUSS,     1, 4992, 1, 0, 0xFFFFFF,
 			0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -2746,6 +2743,9 @@ static const struct llcc_slice_config tuna7_data[] = {
 			0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 };
 
+static const struct llcc_slice_config sun_data[] = {
+	{LLCC_CPUSS,     1, 5120, 1, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0, 1,
+						1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	{LLCC_MDMHPFX,  24, 1024, 5, 1, 0xFFFFFFFF, 0, 0, 0, 0, 0, 0,
 						0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	{LLCC_VIDSC0,    2,  512, 4, 1, 0xFFFFFFFF, 0, 0, 0, 0, 0, 0,
@@ -3633,8 +3633,6 @@ static const struct qcom_llcc_config sm8650_cfg[] = {
 	},
 };
 
-static const struct qcom_llcc_config x1e80100_cfg[] = {
-	{
 static const struct qcom_llcc_config tuna_cfg = {
 	.sct_data = tuna_data,
 	.size = ARRAY_SIZE(tuna_data),
@@ -3651,6 +3649,8 @@ static const struct qcom_llcc_config tuna7_cfg = {
 	.edac_reg_offset = &llcc_v6_edac_reg_offset,
 };
 
+static const struct qcom_llcc_config x1e80100_cfg[] = {
+	{
 		.sct_data	= x1e80100_data,
 		.size		= ARRAY_SIZE(x1e80100_data),
 		.need_llcc_cfg	= true,

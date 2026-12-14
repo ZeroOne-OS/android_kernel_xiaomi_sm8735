@@ -152,6 +152,8 @@ static const struct nvmem_keepout sun_qfprom_keepout[] = {
 static const struct qfprom_soc_compatible_data sun_qfprom = {
 	 .keepout = sun_qfprom_keepout,
 	 .nkeepout = ARRAY_SIZE(sun_qfprom_keepout)
+};
+
 static const struct nvmem_keepout tuna_qfprom_keepout[] = {
 	{.start = 0x20, .end = 0x24},
 	{.start = 0x28, .end = 0x30},
@@ -179,8 +181,6 @@ static const struct nvmem_keepout tuna_qfprom_keepout[] = {
 static const struct qfprom_soc_compatible_data tuna_qfprom = {
 	.keepout = tuna_qfprom_keepout,
 	.nkeepout = ARRAY_SIZE(tuna_qfprom_keepout)
-};
-
 };
 
 static const struct nvmem_keepout canoe_qfprom_keepout[] = {
