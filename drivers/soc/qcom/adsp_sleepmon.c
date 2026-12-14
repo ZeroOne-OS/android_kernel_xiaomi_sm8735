@@ -38,7 +38,7 @@
 #include <asm/arch_timer.h>
 #include <linux/jiffies.h>
 #include <linux/suspend.h>
-#include "qcom_common.h"
+#include "drivers/remoteproc/qcom_common.h"
 #include <uapi/misc/adsp_sleepmon.h>
 #include <linux/remoteproc/qcom_rproc.h>
 
