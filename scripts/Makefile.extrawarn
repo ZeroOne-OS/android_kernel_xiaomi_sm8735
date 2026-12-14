@@ -219,3 +219,6 @@ ifneq ($(findstring e, $(KBUILD_EXTRA_WARN)),)
 KBUILD_CFLAGS += -Werror
 
 endif
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+KBUILD_CFLAGS += $(call cc-disable-warning,frame-address,)

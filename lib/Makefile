@@ -397,3 +397,7 @@ obj-$(CONFIG_GENERIC_LIB_DEVMEM_IS_ALLOWED) += devmem_is_allowed.o
 obj-$(CONFIG_FIRMWARE_TABLE) += fw_table.o
 
 subdir-$(CONFIG_FORTIFY_SOURCE) += test_fortify
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)
+obj-$(CONFIG_TEST_USER_COPY) += test_user_copy.o

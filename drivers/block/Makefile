@@ -43,3 +43,8 @@ obj-$(CONFIG_BLK_DEV_NULL_BLK)	+= null_blk/
 obj-$(CONFIG_BLK_DEV_UBLK)			+= ublk_drv.o
 
 swim_mod-y	:= swim.o swim_asm.o
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+obj-$(CONFIG_VIRTIO_BLK) += virtio_block.o
+virtio_block-objs += virtio_blk.o
+obj-$(CONFIG_VIRTIO_BLK_QTI_CRYPTO) += virtio_blk_qti_crypto.o

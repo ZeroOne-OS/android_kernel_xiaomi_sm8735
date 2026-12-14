@@ -11,3 +11,6 @@ slim-qcom-ctrl-y			:= qcom-ctrl.o
 
 obj-$(CONFIG_SLIM_QCOM_NGD_CTRL)	+= slim-qcom-ngd-ctrl.o
 slim-qcom-ngd-ctrl-y			:= qcom-ngd-ctrl.o
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)

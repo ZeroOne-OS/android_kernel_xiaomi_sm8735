@@ -41,3 +41,8 @@ __dtbs_install: $(addprefix $(dst)/, $(dtbs))
 	@:
 
 .PHONY: $(PHONY)
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+dtbs    := $(addprefix $(dst)/, $($(DTB_TYPES)dtb-y) $(if $(CONFIG_OF_ALL_DTBS),$($(DTB_TYPES)dtb-)))
+subdirs := $(addprefix $(obj)/, $(subdir-y) $(subdir-m))
+__dtbs_install: $(dtbs) $(subdirs)

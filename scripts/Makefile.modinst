@@ -177,3 +177,13 @@ PHONY += FORCE
 FORCE:
 
 .PHONY: $(PHONY)
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+include include/config/auto.conf
+ifeq ($(KBUILD_EXTMOD)$(sign-only),)
+$(addprefix $(MODLIB)/, modules.builtin modules.builtin.modinfo): $(MODLIB)/%: $(mixed-build-prefix)% FORCE
+endif
+ifeq ($(filter pkcs11:%, $(CONFIG_MODULE_SIG_KEY)),)
+sig-key := $(if $(wildcard $(CONFIG_MODULE_SIG_KEY)),,$(srctree)/)$(CONFIG_MODULE_SIG_KEY)
+endif
+      cmd_zstd = $(ZSTD) -T0 --rm -f -q $<

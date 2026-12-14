@@ -127,33 +127,33 @@ Code  Seq#    Include File                                             Comments
 'D'   all    arch/s390/include/asm/dasd.h
 'D'   40-5F  drivers/scsi/dpt/dtpi_ioctl.h                             Dead since 2022
 'D'   05     drivers/scsi/pmcraid.h
-'E'   all    linux/input.h                                             conflict!
-'E'   00-0F  xen/evtchn.h                                              conflict!
-'F'   all    linux/fb.h                                                conflict!
-'F'   01-02  drivers/scsi/pmcraid.h                                    conflict!
-'F'   20     drivers/video/fsl-diu-fb.h                                conflict!
-'F'   20     linux/ivtvfb.h                                            conflict!
-'F'   20     linux/matroxfb.h                                          conflict!
-'F'   20     drivers/video/aty/atyfb_base.c                            conflict!
-'F'   00-0F  video/da8xx-fb.h                                          conflict!
-'F'   80-8F  linux/arcfb.h                                             conflict!
-'F'   DD     video/sstfb.h                                             conflict!
-'G'   00-3F  drivers/misc/sgi-gru/grulib.h                             conflict!
-'G'   00-0F  xen/gntalloc.h, xen/gntdev.h                              conflict!
-'G'   00-0F  linux/gunyah.h                                            conflict!
-'H'   00-7F  linux/hiddev.h                                            conflict!
-'H'   00-0F  linux/hidraw.h                                            conflict!
-'H'   01     linux/mei.h                                               conflict!
-'H'   02     linux/mei.h                                               conflict!
-'H'   03     linux/mei.h                                               conflict!
-'H'   00-0F  sound/asound.h                                            conflict!
-'H'   20-40  sound/asound_fm.h                                         conflict!
-'H'   80-8F  sound/sfnt_info.h                                         conflict!
-'H'   10-8F  sound/emu10k1.h                                           conflict!
-'H'   10-1F  sound/sb16_csp.h                                          conflict!
-'H'   10-1F  sound/hda_hwdep.h                                         conflict!
-'H'   40-4F  sound/hdspm.h                                             conflict!
-'H'   40-4F  sound/hdsp.h                                              conflict!
+'E'   all    linux/input.h                                           conflict!
+'E'   00-0F  xen/evtchn.h                                            conflict!
+'F'   all    linux/fb.h                                              conflict!
+'F'   01-02  drivers/scsi/pmcraid.h                                  conflict!
+'F'   20     drivers/video/fsl-diu-fb.h                              conflict!
+'F'   20     linux/ivtvfb.h                                          conflict!
+'F'   20     linux/matroxfb.h                                        conflict!
+'F'   20     drivers/video/aty/atyfb_base.c                          conflict!
+'F'   00-0F  video/da8xx-fb.h                                        conflict!
+'F'   80-8F  linux/arcfb.h                                           conflict!
+'F'   DD     video/sstfb.h                                           conflict!
+'G'   00-3F  drivers/misc/sgi-gru/grulib.h                           conflict!
+'G'   00-0F  xen/gntalloc.h, xen/gntdev.h                            conflict!
+'G'   00-0F  linux/gunyah.h                                          conflict!
+'H'   00-7F  linux/hiddev.h                                          conflict!
+'H'   00-0F  linux/hidraw.h                                          conflict!
+'H'   01     linux/mei.h                                             conflict!
+'H'   02     linux/mei.h                                             conflict!
+'H'   03     linux/mei.h                                             conflict!
+'H'   00-0F  sound/asound.h                                          conflict!
+'H'   20-40  sound/asound_fm.h                                       conflict!
+'H'   80-8F  sound/sfnt_info.h                                       conflict!
+'H'   10-8F  sound/emu10k1.h                                         conflict!
+'H'   10-1F  sound/sb16_csp.h                                        conflict!
+'H'   10-1F  sound/hda_hwdep.h                                       conflict!
+'H'   40-4F  sound/hdspm.h                                           conflict!
+'H'   40-4F  sound/hdsp.h                                            conflict!
 'H'   90     sound/usb/usx2y/usb_stream.h
 'H'   00-0F  uapi/misc/habanalabs.h                                    conflict!
 'H'   A0     uapi/linux/usb/cdc-wdm.h

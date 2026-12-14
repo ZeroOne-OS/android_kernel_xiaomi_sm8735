@@ -228,3 +228,14 @@ existing-targets := $(wildcard $(sort $(targets)))
 -include $(foreach f,$(existing-targets),$(dir $(f)).$(notdir $(f)).cmd)
 
 .PHONY: $(PHONY)
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+include include/config/auto.conf
+MODPOST = scripts/mod/modpost
+ifeq ($(KBUILD_EXTMOD),)
+ifeq ($(wildcard Module.symvers),)
+missing-input := Module.symvers
+modpost-args += -i Module.symvers
+modpost-deps += Module.symvers
+endif
+endif # ($(KBUILD_EXTMOD),)

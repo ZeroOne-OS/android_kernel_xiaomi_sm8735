@@ -536,3 +536,12 @@ config NET_TEST
 	  If unsure, say N.
 
 endif   # if NET
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+if NET
+
+menu "Networking options"
+
+source "net/qmsgq/Kconfig"
+endmenu
+endif   # if NET

@@ -195,3 +195,7 @@ obj-$(CONFIG_CDX_BUS)		+= cdx/
 obj-$(CONFIG_DPLL)		+= dpll/
 
 obj-$(CONFIG_S390)		+= s390/
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+obj-y += eom/
+obj-y += eom/pcie/

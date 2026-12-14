@@ -26,3 +26,16 @@ resolve-btfids-flags-$(if $(KBUILD_EXTMOD),y) += --distill_base
 resolve-btfids-flags-$(if $(KBUILD_VERBOSE),y) += --verbose
 
 export RESOLVE_BTFIDS_FLAGS := $(resolve-btfids-flags-y)
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ifeq ($(call test-le, $(pahole-ver), 125),y)
+ifeq ($(call test-le, $(pahole-ver), 121),y)
+pahole-flags-$(call test-ge, $(pahole-ver), 118)	+= --skip_encoding_btf_vars
+endif
+pahole-flags-$(call test-ge, $(pahole-ver), 121)	+= --btf_gen_floats
+pahole-flags-$(call test-ge, $(pahole-ver), 122)	+= -j1
+ifneq ($(KBUILD_EXTMOD),)
+module-pahole-flags-$(call test-ge, $(pahole-ver), 126) += --btf_features=distilled_base
+endif
+endif
+export MODULE_PAHOLE_FLAGS := $(module-pahole-flags-y)

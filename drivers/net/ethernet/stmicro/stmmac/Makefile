@@ -42,3 +42,9 @@ obj-$(CONFIG_STMMAC_PCI)	+= stmmac-pci.o
 obj-$(CONFIG_DWMAC_INTEL)	+= dwmac-intel.o
 obj-$(CONFIG_DWMAC_LOONGSON)	+= dwmac-loongson.o
 stmmac-pci-objs:= stmmac_pci.o
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)
+stmmac-objs += dw25gmac.o
+obj-$(CONFIG_DWMAC_QCOM_ETHQOS) += dwmac-qcom-eth.o
+dwmac-qcom-eth-objs += dwmac-qcom-ethqos.o

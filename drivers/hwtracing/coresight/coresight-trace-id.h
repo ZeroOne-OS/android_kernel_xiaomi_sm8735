@@ -2,6 +2,7 @@
 /*
  * Copyright(C) 2022 Linaro Limited. All rights reserved.
  * Author: Mike Leach <mike.leach@linaro.org>
+ * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #ifndef _CORESIGHT_TRACE_ID_H
@@ -146,5 +147,8 @@ void coresight_trace_id_perf_start(struct coresight_trace_id_map *id_map);
  * zero, then all Trace IDs will be released.
  */
 void coresight_trace_id_perf_stop(struct coresight_trace_id_map *id_map);
+
+int coresight_trace_id_reserve_id(int id);
+void coresight_trace_id_free_reserved_id(int id);
 
 #endif /* _CORESIGHT_TRACE_ID_H */

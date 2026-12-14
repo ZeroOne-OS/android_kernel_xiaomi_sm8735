@@ -34,3 +34,9 @@ subdir-y += tesla
 subdir-y += ti
 subdir-y += toshiba
 subdir-y += xilinx
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+vendor  := $(src)/vendor
+ifneq "$(wildcard $(vendor)/Makefile)" ""
+	subdir-y += vendor
+endif

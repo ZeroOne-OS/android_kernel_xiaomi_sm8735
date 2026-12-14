@@ -60,3 +60,6 @@ subdir-$(CONFIG_SECURITY_IPE) += ipe
 
 # Let clean descend into subdirs
 subdir-	+= basic dtc gdb kconfig mod
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+subdir-$(CONFIG_MODVERSIONS) += genksyms

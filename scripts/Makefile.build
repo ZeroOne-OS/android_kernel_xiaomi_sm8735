@@ -546,3 +546,40 @@ $(shell mkdir -p $(obj-dirs))
 endif
 
 .PHONY: $(PHONY)
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+-include include/config/auto.conf
+subdir-dtbslist := $(sort $(filter %/dtbs-list, $(dtb-y)))
+genksyms = scripts/genksyms/genksyms		\
+	$(if $(1), -T $(2))			\
+	$(if $(KBUILD_PRESERVE), -p)		\
+	-r $(or $(wildcard $(2:.symtypes=.symref)), /dev/null)
+rust_allowed_features := new_uninit
+rust_common_cmd = \
+	RUST_MODFILE=$(modfile) $(RUSTC_OR_CLIPPY) $(rust_flags) \
+	-Zallow-features=$(rust_allowed_features) \
+	-Zcrate-attr=no_std \
+	-Zcrate-attr='feature($(rust_allowed_features))' \
+	-Zunstable-options --extern force:alloc --extern kernel \
+	--crate-type rlib -L $(objtree)/rust/ \
+	--crate-name $(basename $(notdir $@)) \
+	--sysroot=/dev/null \
+	--out-dir $(dir $@) --emit=dep-info=$(depfile)
+      cmd_rustc_o_rs = $(rust_common_cmd) --emit=obj=$@ $<
+	+$(call if_changed_dep,rustc_o_rs)
+      cmd_rustc_rsi_rs = \
+	$(rust_common_cmd) -Zunpretty=expanded $< >$@; \
+	command -v $(RUSTFMT) >/dev/null && $(RUSTFMT) $@
+cmd_gensymtypes_S =                                                         \
+   { echo "\#include <linux/kernel.h>" ;                                    \
+     echo "\#include <asm/asm-prototypes.h>" ;                              \
+     $(NM) $@ | sed -n 's/.* __export_symbol_\(.*\)/EXPORT_SYMBOL(\1);/p' ; } | \
+    $(CPP) -D__GENKSYMS__ $(c_flags) -xc - | $(genksyms)
+targets += $(real-dtb-y) $(lib-y) $(always-y)
+$(subdir-dtbslist): $(obj)/%/dtbs-list: $(obj)/% ;
+$(obj)/dtbs-list: $(dtb-y) FORCE
+targets += $(call intermediate_targets, .asn1.o, .asn1.c .asn1.h) \
+	   $(call intermediate_targets, .dtb.o, .dtb.S .dtb) \
+	   $(call intermediate_targets, .dtbo.o, .dtbo.S .dtbo) \
+	   $(call intermediate_targets, .lex.o, .lex.c) \
+	   $(call intermediate_targets, .tab.o, .tab.c .tab.h)

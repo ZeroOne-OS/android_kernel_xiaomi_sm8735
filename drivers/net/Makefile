@@ -90,3 +90,10 @@ obj-$(CONFIG_FUJITSU_ES) += fjes/
 obj-$(CONFIG_USB4_NET) += thunderbolt/
 obj-$(CONFIG_NETDEVSIM) += netdevsim/
 obj-$(CONFIG_NET_FAILOVER) += net_failover.o
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)
+obj-y += mdio_fe/
+obj-$(CONFIG_DP83867_PHY) += phy/dp83867.o
+obj-$(CONFIG_FAILOVER) += failover.o
+failover-objs += ../../net/core/failover.o

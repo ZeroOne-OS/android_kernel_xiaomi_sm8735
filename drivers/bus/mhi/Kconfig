@@ -7,3 +7,6 @@
 
 source "drivers/bus/mhi/host/Kconfig"
 source "drivers/bus/mhi/ep/Kconfig"
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+source "drivers/bus/mhi/devices/Kconfig"
