@@ -1659,20 +1659,24 @@ static const struct qcom_llcc_config sm8650_cfg[] = {
 	},
 };
 
-static const struct qcom_llcc_config tuna_cfg = {
-	.sct_data = tuna_data,
-	.size = ARRAY_SIZE(tuna_data),
-	.need_llcc_cfg = true,
-	.reg_offset = llcc_v6_reg_offset,
-	.edac_reg_offset = &llcc_v6_edac_reg_offset,
+static const struct qcom_llcc_config tuna_cfg[] = {
+	{
+		.sct_data = tuna_data,
+		.size = ARRAY_SIZE(tuna_data),
+		.need_llcc_cfg = true,
+		.reg_offset = llcc_v6_reg_offset,
+		.edac_reg_offset = &llcc_v6_edac_reg_offset,
+	},
 };
 
-static const struct qcom_llcc_config tuna7_cfg = {
-	.sct_data = tuna7_data,
-	.size = ARRAY_SIZE(tuna7_data),
-	.need_llcc_cfg = true,
-	.reg_offset = llcc_v6_reg_offset,
-	.edac_reg_offset = &llcc_v6_edac_reg_offset,
+static const struct qcom_llcc_config tuna7_cfg[] = {
+	{
+		.sct_data = tuna7_data,
+		.size = ARRAY_SIZE(tuna7_data),
+		.need_llcc_cfg = true,
+		.reg_offset = llcc_v6_reg_offset,
+		.edac_reg_offset = &llcc_v6_edac_reg_offset,
+	},
 };
 
 static const struct qcom_llcc_config x1e80100_cfg[] = {
@@ -1917,6 +1921,16 @@ static const struct qcom_sct_config pineapple_cfgs = {
 static const struct qcom_sct_config sun_cfgs = {
 	.llcc_config	= sun_cfg,
 	.num_config	= ARRAY_SIZE(sun_cfg),
+};
+
+static const struct qcom_sct_config tuna_cfgs = {
+	.llcc_config	= tuna_cfg,
+	.num_config	= ARRAY_SIZE(tuna_cfg),
+};
+
+static const struct qcom_sct_config tuna7_cfgs = {
+	.llcc_config	= tuna7_cfg,
+	.num_config	= ARRAY_SIZE(tuna7_cfg),
 };
 
 static const struct qcom_sct_config shikra_cfgs = {
@@ -3451,8 +3465,8 @@ static const struct of_device_id qcom_llcc_of_match[] = {
 	{ .compatible = "qcom,seraph-llcc", .data = &seraph_cfgs},
 	{ .compatible = "qcom,pikachu-llcc", .data = &pikachu_cfgs},
 	{ .compatible = "qcom,glymur-llcc", .data = &glymur_cfgs},
-	{ .compatible = "qcom,tuna-llcc", .data = &tuna_cfg },
-	{ .compatible = "qcom,tuna7-llcc", .data = &tuna7_cfg },
+	{ .compatible = "qcom,tuna-llcc", .data = &tuna_cfgs },
+	{ .compatible = "qcom,tuna7-llcc", .data = &tuna7_cfgs },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, qcom_llcc_of_match);
