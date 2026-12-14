@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+// SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2024, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2024-2025, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #include <linux/clk.h>
@@ -9,6 +9,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/pm_runtime.h>
@@ -300,7 +301,6 @@ static struct clk_rcg2 cam_bist_mclk_cc_sleep_clk_src = {
 	.hid_width = 5,
 	.parent_map = cam_bist_mclk_cc_parent_map_1,
 	.freq_tbl = ftbl_cam_bist_mclk_cc_sleep_clk_src,
-	.enable_safe_config = true,
 	.flags = HW_CLK_CTRL_MODE,
 	.clkr.hw.init = &(const struct clk_init_data) {
 		.name = "cam_bist_mclk_cc_sleep_clk_src",
@@ -523,7 +523,7 @@ static int cam_bist_mclk_cc_tuna_probe(struct platform_device *pdev)
 	 */
 	regmap_update_bits(regmap, 0x40f8, BIT(0), BIT(0));
 
-	ret = qcom_cc_really_probe(pdev, &cam_bist_mclk_cc_tuna_desc, regmap);
+	ret = qcom_cc_really_probe(&pdev->dev, &cam_bist_mclk_cc_tuna_desc, regmap);
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to register CAM BIST MCLK CC clocks\n");
 		return ret;

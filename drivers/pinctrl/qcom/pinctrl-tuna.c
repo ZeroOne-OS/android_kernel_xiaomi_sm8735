@@ -2103,9 +2103,9 @@ static const struct msm_pingroup tuna_groups[] = {
 			 -1),
 	[110] = PINGROUP(110, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, 0,
 			 -1),
-	[111] = PINGROUP(111, NA, coex_uart2_rx, NA, NA, NA, NA, NA, NA, NA, NA,
+	[111] = PINGROUP(111, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA,
 			 NA, 0, -1),
-	[112] = PINGROUP(112, NA, coex_uart2_tx, NA, NA, NA, NA, NA, NA, NA, NA,
+	[112] = PINGROUP(112, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA,
 			 NA, 0, -1),
 	[113] = PINGROUP(113, nav_gpio0, vfr_1, NA, NA, NA, NA, NA, NA, NA, NA,
 			 NA, 0, -1),
@@ -2348,7 +2348,7 @@ static struct platform_driver tuna_pinctrl_driver = {
 		.of_match_table = tuna_pinctrl_of_match,
 	},
 	.probe = tuna_pinctrl_probe,
-	.remove = msm_pinctrl_remove,
+	.remove_new = msm_pinctrl_remove,
 };
 
 static int __init tuna_pinctrl_init(void)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2024, Qualcomm Innovation Center, Inc. All rights reserved.
  */
@@ -9,6 +9,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/pm_runtime.h>
@@ -430,7 +431,7 @@ static int video_cc_tuna_probe(struct platform_device *pdev)
 	regmap_update_bits(regmap, 0x8128, BIT(0), BIT(0));
 	regmap_update_bits(regmap, 0x810c, BIT(0), BIT(0));
 
-	ret = qcom_cc_really_probe(pdev, &video_cc_tuna_desc, regmap);
+	ret = qcom_cc_really_probe(&pdev->dev, &video_cc_tuna_desc, regmap);
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to register VIDEO CC clocks\n");
 		return ret;

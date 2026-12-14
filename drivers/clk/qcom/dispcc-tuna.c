@@ -9,6 +9,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/pm_runtime.h>
@@ -2229,7 +2230,7 @@ static struct gdsc disp_cc_mdss_core_gdsc = {
 		.name = "disp_cc_mdss_core_gdsc",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | HW_CTRL | HW_CTRL_SKIP_DIS,
+	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | HW_CTRL | SKIP_DIS,
 	.supply = "vdd_mm",
 };
 
@@ -2242,7 +2243,7 @@ static struct gdsc disp_cc_mdss_core_int2_gdsc = {
 		.name = "disp_cc_mdss_core_int2_gdsc",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | HW_CTRL | HW_CTRL_SKIP_DIS,
+	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | HW_CTRL | SKIP_DIS,
 	.supply = "vdd_mm",
 };
 
@@ -2446,7 +2447,7 @@ static int disp_cc_tuna_probe(struct platform_device *pdev)
 	regmap_update_bits(regmap, 0xe07c, BIT(0), BIT(0));
 	regmap_update_bits(regmap, 0xe05c, BIT(0), BIT(0));
 
-	ret = qcom_cc_really_probe(pdev, &disp_cc_tuna_desc, regmap);
+	ret = qcom_cc_really_probe(&pdev->dev, &disp_cc_tuna_desc, regmap);
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to register DISP CC clocks\n");
 		return ret;

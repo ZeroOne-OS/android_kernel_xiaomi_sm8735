@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+// SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2024, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2024-2025, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #include <linux/clk.h>
@@ -9,6 +9,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/pm_runtime.h>
@@ -686,6 +687,7 @@ static const struct clk_parent_data cam_cc_parent_data_8[] = {
 };
 
 static const struct freq_tbl ftbl_cam_cc_camnoc_rt_axi_clk_src[] = {
+	F(19200000, P_BI_TCXO, 1, 0, 0),
 	F(200000000, P_CAM_CC_PLL0_OUT_EVEN, 3, 0, 0),
 	F(300000000, P_CAM_CC_PLL0_OUT_EVEN, 2, 0, 0),
 	F(400000000, P_CAM_CC_PLL0_OUT_ODD, 1, 0, 0),
@@ -3057,7 +3059,7 @@ static int cam_cc_tuna_probe(struct platform_device *pdev)
 	regmap_update_bits(regmap, 0x1137c, BIT(0), BIT(0));
 	regmap_update_bits(regmap, 0x11398, BIT(0), BIT(0));
 
-	ret = qcom_cc_really_probe(pdev, &cam_cc_tuna_desc, regmap);
+	ret = qcom_cc_really_probe(&pdev->dev, &cam_cc_tuna_desc, regmap);
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to register CAM CC clocks\n");
 		return ret;
