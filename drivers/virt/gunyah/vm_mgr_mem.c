@@ -6,6 +6,7 @@
 #define pr_fmt(fmt) "gunyah_vm_mgr: " fmt
 
 #include <asm/gunyah.h>
+#include <linux/delay.h>
 #include <linux/mm.h>
 #include <linux/pagemap.h>
 #include <linux/xarray.h>
@@ -203,6 +204,13 @@ int gunyah_vm_provide_folio(struct gunyah_vm *ghvm, struct folio *folio,
 	if (ret)
 		return ret;
 
+	/*
+	 * Folios entered without SHARE_TAG leave the host. Keyed off the tag so
+	 * __gunyah_vm_reclaim_folio_locked() restores exactly what is unmapped.
+	 */
+	if (!(tag & SHARE_TAG))
+		gunyah_folio_host_unmap(folio);
+
 	ret = gunyah_rm_platform_pre_demand_page(ghvm->rm, ghvm->vmid, access,
 						 folio);
 	if (ret)
@@ -249,10 +257,17 @@ platform_release:
 	if (tmp) {
 		pr_err("Platform failed to reclaim memory for guest address 0x%016llx: %d",
 		       gpa, tmp);
+		/*
+		 * The memory state is unknown: drop it from the VM's tree but keep
+		 * an extra reference so the folio is never handed back to the host.
+		 */
+		mtree_erase(&ghvm->mm, gfn);
+		folio_get(folio);
 		return ret;
 	}
 reclaim_host:
-	gunyah_folio_host_reclaim(folio);
+	if (!(tag & SHARE_TAG))
+		gunyah_folio_host_reclaim(folio);
 	mtree_erase(&ghvm->mm, gfn);
 	return ret;
 }
@@ -345,8 +360,11 @@ static int __gunyah_vm_reclaim_folio_locked(struct gunyah_vm *ghvm, void *entry,
 
 	BUG_ON(mtree_erase(&ghvm->mm, gfn) != entry);
 
+	if (!share)
+		gunyah_folio_host_reclaim(folio);
+
 	unpin_user_page(folio_page(folio, 0));
-	account_locked_vm(current->mm, 1, false);
+	account_locked_vm(ghvm->mm_s, 1, false);
 	return 0;
 err:
 	return ret;
@@ -372,18 +390,19 @@ int gunyah_vm_reclaim_range(struct gunyah_vm *ghvm, u64 gfn, u64 nr)
 	struct folio *folio;
 	int ret, ret2 = 0;
 	void *entry;
-	bool sync;
 
+	/*
+	 * Every folio is reclaimed with a synchronous unmap: it is restored to
+	 * the host linear map and unpinned right after, so the guest stage-2
+	 * TLB must already be clean at that point.
+	 */
 	mt_for_each(&ghvm->mm, entry, next, gfn + nr) {
 		folio = xa_untag_pointer(entry);
-		g = next;
-		sync = !mt_find_after(&ghvm->mm, &g, gfn + nr);
-
 		g = next - folio_nr_pages(folio);
 		folio_get(folio);
 		folio_lock(folio);
 		if (mtree_load(&ghvm->mm, g) == entry)
-			ret = __gunyah_vm_reclaim_folio_locked(ghvm, entry, g, sync);
+			ret = __gunyah_vm_reclaim_folio_locked(ghvm, entry, g, true);
 		else
 			ret = -EAGAIN;
 		folio_unlock(folio);
@@ -400,6 +419,7 @@ int gunyah_vm_binding_alloc(struct gunyah_vm *ghvm,
 			    bool lend)
 {
 	struct gunyah_vm_binding *binding;
+	struct vm_area_struct *vma;
 	int ret = 0;
 
 	if (!region->memory_size || !PAGE_ALIGNED(region->memory_size) ||
@@ -428,6 +448,41 @@ int gunyah_vm_binding_alloc(struct gunyah_vm *ghvm,
 	} else {
 		binding->share_type = VM_MEM_SHARE;
 	}
+
+	/*
+	 * Guest memory bindings are pinned with FOLL_LONGTERM on demand fault.
+	 * 1) Clear __GFP_MOVABLE on the backing file mapping (shmem/memfd) so new
+	 *    folios are allocated directly from non-movable/non-CMA pageblocks
+	 *    instead of CMA pages that fail FOLL_LONGTERM migration.
+	 * 2) Mark 2 MiB-aligned guest RAM VMAs with VM_HUGEPAGE so shmem
+	 *    (with SHMEM_HUGE_ADVISE) allocates 2 MiB THP folios, cutting Gunyah
+	 *    Stage-2 / TrustZone AC mapping entries by 512x and preventing
+	 *    hypervisor pool exhaustion at >512 MiB guest usage.
+	 */
+	mmap_write_lock(ghvm->mm_s);
+	{
+		VMA_ITERATOR(vmi, ghvm->mm_s, binding->userspace_addr);
+		bool want_huge = IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE) &&
+				 IS_ALIGNED(binding->guest_phys_addr, PMD_SIZE) &&
+				 IS_ALIGNED(binding->size, PMD_SIZE);
+
+		for_each_vma_range(vmi, vma,
+				   binding->userspace_addr + binding->size) {
+			if (vma->vm_file && vma->vm_file->f_mapping) {
+				struct address_space *mapping =
+					vma->vm_file->f_mapping;
+
+				mapping_set_gfp_mask(
+					mapping,
+					mapping_gfp_mask(mapping) &
+						~__GFP_MOVABLE);
+				if (want_huge)
+					vm_flags_set(vma, VM_HUGEPAGE);
+			}
+		}
+	}
+	mmap_write_unlock(ghvm->mm_s);
+
 	down_write(&ghvm->bindings_lock);
 	ret = mtree_insert_range(&ghvm->bindings,
 				 gunyah_gpa_to_gfn(binding->guest_phys_addr),
@@ -450,6 +505,14 @@ static int gunyah_gup_demand_page(struct gunyah_vm *ghvm, struct gunyah_vm_bindi
 	int pinned, ret;
 	struct page *page;
 	struct folio *folio;
+	int tries = 0;
+
+	/*
+	 * Another vCPU already provided this page. Don't pin it again: a
+	 * FOLL_LONGTERM migration would copy a folio that left the host.
+	 */
+	if (mtree_load(&ghvm->mm, gfn))
+		return -EAGAIN;
 
 	if (write && !(b->flags & GUNYAH_MEM_ALLOW_WRITE))
 		return -EPERM;
@@ -459,15 +522,23 @@ static int gunyah_gup_demand_page(struct gunyah_vm *ghvm, struct gunyah_vm_bindi
 
 	offset =  (gunyah_gfn_to_gpa(gfn) - b->guest_phys_addr);
 
-	ret = account_locked_vm(current->mm, 1, true);
+	ret = account_locked_vm(ghvm->mm_s, 1, true);
 	if (ret)
 		return ret;
 
+retry_pin:
 	pinned = pin_user_pages_fast(b->userspace_addr + offset, 1,
 					gup_flags, &page);
 
 	if (pinned != 1) {
-		ret = pinned;
+		if ((pinned == -ENOMEM || pinned == -EBUSY) && ++tries < 10) {
+			usleep_range(50, 100);
+			goto retry_pin;
+		}
+		ret = pinned < 0 ? pinned : -EFAULT;
+		pr_err_ratelimited(
+			"Failed to pin user page for guest addr: %016llx (uaddr: %016llx): %d\n",
+			gpa, b->userspace_addr + offset, ret);
 		goto unlock_page;
 	}
 
@@ -495,7 +566,7 @@ static int gunyah_gup_demand_page(struct gunyah_vm *ghvm, struct gunyah_vm_bindi
 unpin_page:
 	unpin_user_page(page);
 unlock_page:
-	account_locked_vm(current->mm, 1, false);
+	account_locked_vm(ghvm->mm_s, 1, false);
 	return ret;
 }
 
@@ -505,7 +576,8 @@ int gunyah_demand_page(struct gunyah_vm *ghvm, u64 gpa, bool write)
 	struct gunyah_vm_binding *b;
 	int ret;
 
-	down_read(&ghvm->bindings_lock);
+	/* Serialize demand paging, see gunyah_gup_demand_page() */
+	down_write(&ghvm->bindings_lock);
 	b = mtree_load(&ghvm->bindings, gfn);
 	if (!b) {
 		ret = -ENOENT;
@@ -520,15 +592,31 @@ int gunyah_demand_page(struct gunyah_vm *ghvm, u64 gpa, bool write)
 	}
 
 unlock:
-	up_read(&ghvm->bindings_lock);
+	up_write(&ghvm->bindings_lock);
 	return ret;
 }
 EXPORT_SYMBOL_GPL(gunyah_demand_page);
+
+static void gunyah_gup_parcel_host_map(struct page **pages,
+				       unsigned long nr, bool map)
+{
+	unsigned long i;
+
+	for (i = 0; i < nr; i++) {
+		if (!pages[i])
+			continue;
+		if (map)
+			gunyah_folio_host_reclaim(page_folio(pages[i]));
+		else
+			gunyah_folio_host_unmap(page_folio(pages[i]));
+	}
+}
 
 static int gunyah_gup_share_parcel(struct gunyah_vm *ghvm,
 			struct gunyah_vm_parcel *vm_parcel,
 			struct gunyah_vm_binding *b, u64 *gfn, u64 *nr)
 {
+	const bool lend = b->share_type == VM_MEM_LEND;
 	struct gunyah_rm_mem_parcel *parcel = &vm_parcel->parcel;
 	struct page **pages;
 	int pinned, ret;
@@ -555,7 +643,7 @@ static int gunyah_gup_share_parcel(struct gunyah_vm *ghvm,
 		goto unpin_pages;
 	}
 
-	ret = account_locked_vm(current->mm, pinned, true);
+	ret = account_locked_vm(ghvm->mm_s, pinned, true);
 	if (ret)
 		goto unpin_pages;
 
@@ -588,15 +676,25 @@ static int gunyah_gup_share_parcel(struct gunyah_vm *ghvm,
 		} else {
 			unpin_user_page(pages[i]);
 			pages[i] = NULL;
-			account_locked_vm(current->mm, 1, false);
+			account_locked_vm(ghvm->mm_s, 1, false);
 			tail_unpins++;
 		}
 	}
 	parcel->mem_entries[entries].size = entry_size;
 	parcel->n_mem_entries = entries + 1;
+	/*
+	 * Lent folios leave the host: drop them from the linear map first.
+	 * pages[] still holds one pinned page per folio (pages[0] and every
+	 * folio head), the other tail pages were unpinned and cleared above.
+	 */
+	if (lend)
+		gunyah_gup_parcel_host_map(pages, pinned, false);
 	ret = gunyah_rm_mem_share(ghvm->rm, parcel);
-	if (ret)
+	if (ret) {
+		if (lend)
+			gunyah_gup_parcel_host_map(pages, pinned, true);
 		goto free_mem_entries;
+	}
 
 	vm_parcel->start = *gfn;
 	vm_parcel->pages = *nr;
@@ -608,7 +706,7 @@ free_mem_entries:
 	parcel->mem_entries = NULL;
 	parcel->n_mem_entries = 0;
 unaccount_pages:
-	account_locked_vm(current->mm, pinned - tail_unpins, false);
+	account_locked_vm(ghvm->mm_s, pinned - tail_unpins, false);
 unpin_pages:
 	unpin_user_pages(pages, pinned);
 free_pages:
@@ -800,7 +898,8 @@ static int gunyah_gup_reclaim_parcel(struct gunyah_vm *ghvm,
 			folio = pfn_folio(PHYS_PFN(phys_addr));
 			folio_sz = folio_size(folio);
 
-			if (folio_test_private(folio))
+			if (parcel->n_acl_entries == 1 ||
+			    folio_test_private(folio))
 				gunyah_folio_host_reclaim(folio);
 
 			unpin_user_page(folio_page(folio, 0));

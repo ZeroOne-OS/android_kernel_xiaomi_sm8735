@@ -6,6 +6,7 @@
 #ifndef _GUNYAH_VM_MGR_PRIV_H
 #define _GUNYAH_VM_MGR_PRIV_H
 
+#include <asm/tlbflush.h>
 #include <linux/device.h>
 #include <linux/file.h>
 #include <linux/kref.h>
@@ -207,6 +208,25 @@ static inline bool gunyah_folio_lend_safe(struct folio *folio)
 }
 
 /**
+ * gunyah_folio_host_unmap() - Removes a lent folio from the kernel logical map
+ * @folio: folio that is about to be lent to a guest
+ *
+ * Once the folio is donated, the host loses stage-2 access to it. Drop it from
+ * the linear map (and the kernel TLB) so a stray host access such as
+ * load_unaligned_zeropad() or a CMA/compaction copy cannot fault on it.
+ * Undone by gunyah_folio_host_reclaim().
+ */
+static inline void gunyah_folio_host_unmap(struct folio *folio)
+{
+	unsigned long start = (unsigned long)folio_address(folio);
+	long i;
+
+	for (i = 0; i < folio_nr_pages(folio); i++)
+		set_direct_map_invalid_noflush(folio_page(folio, i));
+	flush_tlb_kernel_range(start, start + folio_size(folio));
+}
+
+/**
  * gunyah_folio_host_reclaim() - Restores kernel logical map to folio
  * @folio: folio to reclaim by host
  *
@@ -214,9 +234,12 @@ static inline bool gunyah_folio_lend_safe(struct folio *folio)
  */
 static inline void gunyah_folio_host_reclaim(struct folio *folio)
 {
+	unsigned long start = (unsigned long)folio_address(folio);
 	long i;
+
 	for (i = 0; i < folio_nr_pages(folio); i++)
 		set_direct_map_default_noflush(folio_page(folio, i));
+	flush_tlb_kernel_range(start, start + folio_size(folio));
 }
 
 int gunyah_vm_parcel_to_paged(struct gunyah_vm *ghvm,
