@@ -256,13 +256,3 @@ define archhelp
   echo  '                  (distribution) /sbin/installkernel or'
   echo  '                  install to $$(INSTALL_PATH) and run lilo'
 endef
-
-# Qualcomm (kernel.lnx.6.12 soc-repo)
-LDFLAGS_vmlinux	:=--no-undefined -X
-ifeq ($(CONFIG_STACKPROTECTOR_PER_TASK),y)
-	$(eval KBUILD_CFLAGS += -mstack-protector-guard=sysreg		  \
-				-mstack-protector-guard-reg=sp_el0	  \
-				-mstack-protector-guard-offset=$(shell	  \
-			awk '{if ($$2 == "TSK_STACK_CANARY") print $$3;}' \
-					include/generated/asm-offsets.h))
-endif
