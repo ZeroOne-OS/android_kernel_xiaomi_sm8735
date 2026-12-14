@@ -212,6 +212,13 @@ obj-$(CONFIG_REGULATOR_QCOM_AMOLED) += qcom-amoled-regulator.o
 obj-$(CONFIG_REGULATOR_QTI_FIXED_VOLTAGE) += qti-fixed-regulator.o
 qti-fixed-regulator-objs += qti_fixed_regulator.o
 CFLAGS_qti_fixed_regulator.o += -DQTI_FIXED_REGULATOR
+# Qualcomm generates qti_fixed_regulator.c from fixed.c + fixed.diff under
+# Kleaf (common_sources.bzl); do the same for the make build.
+quiet_cmd_qti_fixed = PATCH   $@
+      cmd_qti_fixed = patch -s -o $@ -i $(src)/fixed.diff $(src)/fixed.c
+$(obj)/qti_fixed_regulator.c: $(src)/fixed.c $(src)/fixed.diff FORCE
+	$(call if_changed,qti_fixed)
+targets += qti_fixed_regulator.c
 obj-$(CONFIG_REGULATOR_QTI_OCP_NOTIFIER) += qti-ocp-notifier.o
 obj-$(CONFIG_REGULATOR_RPMH) += rpmh-regulator.o
 obj-$(CONFIG_REGULATOR_RPM_SMD) += rpm-smd-regulator.o

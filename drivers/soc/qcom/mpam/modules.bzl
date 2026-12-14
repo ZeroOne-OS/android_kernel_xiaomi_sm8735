@@ -5,7 +5,7 @@ def register_modules(registry):
         config = "CONFIG_QTI_MPAM",
         srcs = [
             # do not sort
-            "drivers/soc/qcom/mpam/mpam.c",
+            "drivers/soc/qcom/mpam/mpam_main.c",
             "drivers/soc/qcom/mpam/mpam_rpmsg.c",
             "drivers/soc/qcom/mpam/mpam_dsp.h",
         ],
