@@ -12,6 +12,7 @@
 #include <linux/i2c.h>
 #include <linux/mutex.h>
 #include <linux/usb/typec.h>
+#include <linux/usb/ucsi_glink.h>
 #include <linux/soc/qcom/fsa4480-i2c.h>
 #include <linux/iio/consumer.h>
 #include <linux/qti-regmap-debugfs.h>
@@ -50,6 +51,10 @@ struct fsa4480_priv {
 	struct notifier_block nb;
 	struct iio_channel *iio_ch;
 	u32 use_powersupply;
+
+	/* UCSI glink path: the typec mux of pmic_glink ports is not wired in DT */
+	struct notifier_block ucsi_nb;
+	bool ucsi_nb_registered;
 
 	atomic_t usbc_mode;
 	struct work_struct usbc_analog_work;
@@ -190,6 +195,41 @@ static int fsa4480_usbc_mux_set(struct typec_mux_dev *mux,
 	}
 
 	return 0;
+}
+
+/*
+ * The pmic_glink UCSI connector carries no mode-switch link to this switch, so
+ * fsa4480_usbc_mux_set never runs for an analog audio adapter there. Take the
+ * accessory state from the UCSI glink notifier as well, as the 6.6 driver did.
+ */
+static int fsa4480_ucsi_event_changed(struct notifier_block *nb,
+				      unsigned long evt, void *ptr)
+{
+	struct fsa4480_priv *fsa_priv =
+			container_of(nb, struct fsa4480_priv, ucsi_nb);
+	enum typec_accessory acc;
+
+	if (!fsa_priv || !fsa_priv->dev || !ptr)
+		return NOTIFY_DONE;
+
+	acc = ((struct ucsi_glink_constat_info *)ptr)->acc;
+	dev_dbg(fsa_priv->dev, "%s: UCSI change event received, acc %d, usbc mode %d\n",
+		__func__, acc, atomic_read(&fsa_priv->usbc_mode));
+
+	switch (acc) {
+	case TYPEC_ACCESSORY_AUDIO:
+	case TYPEC_ACCESSORY_NONE:
+		if (atomic_read(&fsa_priv->usbc_mode) == acc)
+			break; /* filter notifications received before */
+		atomic_set(&fsa_priv->usbc_mode, acc);
+		pm_stay_awake(fsa_priv->dev);
+		queue_work(system_freezable_wq, &fsa_priv->usbc_analog_work);
+		break;
+	default:
+		break;
+	}
+
+	return NOTIFY_OK;
 }
 
 static int fsa4480_usbc_analog_setup_switches(struct fsa4480_priv *fsa_priv)
@@ -512,6 +552,19 @@ static int fsa4480_probe(struct i2c_client *i2c)
 
 	BLOCKING_INIT_NOTIFIER_HEAD(&fsa_priv->fsa4480_notifier);
 
+	if (!fsa_priv->use_powersupply) {
+		/* Registered last: the handler queues usbc_analog_work */
+		fsa_priv->ucsi_nb.notifier_call = fsa4480_ucsi_event_changed;
+		fsa_priv->ucsi_nb.priority = 0;
+		rc = register_ucsi_glink_notifier(&fsa_priv->ucsi_nb);
+		if (rc)
+			dev_warn(fsa_priv->dev,
+				 "%s: ucsi glink notifier registration failed: %d\n",
+				 __func__, rc);
+		else
+			fsa_priv->ucsi_nb_registered = true;
+	}
+
 	return 0;
 
 err_supply:
@@ -532,6 +585,8 @@ static void fsa4480_remove(struct i2c_client *i2c)
 		power_supply_unreg_notifier(&fsa_priv->nb);
 		power_supply_put(fsa_priv->usb_psy);
 	} else {
+		if (fsa_priv->ucsi_nb_registered)
+			unregister_ucsi_glink_notifier(&fsa_priv->ucsi_nb);
 		typec_mux_unregister(fsa_priv->mux);
 	}
 	fsa4480_usbc_update_settings(fsa_priv, 0x18, 0x98);
