@@ -79,6 +79,7 @@ obj-$(CONFIG_XDP_SOCKETS)	+= xdp/
 obj-$(CONFIG_MPTCP)		+= mptcp/
 obj-$(CONFIG_MCTP)		+= mctp/
 obj-$(CONFIG_NET_HANDSHAKE)	+= handshake/
+obj-$(CONFIG_NET_APF)		+= apf/
 
 # Qualcomm (kernel.lnx.6.12 soc-repo)
 obj-y += qmsgq/
