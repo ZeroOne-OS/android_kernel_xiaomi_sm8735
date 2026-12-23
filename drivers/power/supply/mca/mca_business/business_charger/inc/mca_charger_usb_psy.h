@@ -20,10 +20,7 @@
 #define __CHARGER_USB_PSY_H__
 
 #include <linux/device.h>
-#include <linux/ktime.h>
 #include <linux/power_supply.h>
-#include <linux/spinlock.h>
-#include <linux/workqueue.h>
 
 struct usb_psy_info {
 	struct device *dev;
@@ -33,20 +30,11 @@ struct usb_psy_info {
 	int present;
 	int online;
 	int charge_enable;
-	/* Everything below is guarded by restart_lock */
-	spinlock_t restart_lock;
-	struct delayed_work restart_work;
-	ktime_t connect_time;
-	bool connected;
-	bool restarting;
-	bool restarted;
 };
 
 struct usb_psy_info *business_charger_usb_psy_init(struct device *dev);
 void business_charger_usb_psy_deinit(struct usb_psy_info *info);
 void business_charger_update_usb_psy(int real_type, struct usb_psy_info *info);
 void business_usb_psy_event_process(struct usb_psy_info *info);
-void business_charger_usb_psy_note_online(struct usb_psy_info *info,
-					  bool online);
 
 #endif /* __CHARGER_USB_PSY_H__ */

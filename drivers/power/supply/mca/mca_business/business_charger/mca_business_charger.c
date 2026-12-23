@@ -640,8 +640,6 @@ business_charger_process_online_change(struct business_charger *charger,
 					   STRATEGY_STATUS_TYPE_ONLINE,
 					   &charger->bc12_active);
 	mca_log_info("online %d\n", charger->bc12_active);
-	business_charger_usb_psy_note_online(charger->usb_psy_info,
-					     charger->bc12_active);
 
 	active_flag = charger->bc12_active;
 	if (!active_flag) {

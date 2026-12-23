@@ -36,17 +36,6 @@
 #define MCA_LOG_TAG "charger_usb_psy"
 #endif
 
-/*
- * Fast chargers with a USB-A port have VBUS on before they see the phone. To
- * change over to USB PD they switch it off once for about 0.9 s, 0.2 to 0.8 s
- * after the plug went in. Without this, user space sees a charger that is
- * connected, removed and connected again. A drop that soon after connecting is
- * not reported unless VBUS stays away. Charging itself always follows the real
- * state.
- */
-#define USB_PSY_RESTART_WINDOW_MS 1200
-#define USB_PSY_RESTART_TIME_MS 1500
-
 static enum power_supply_property usb_psy_props[] = {
 	POWER_SUPPLY_PROP_PRESENT,
 	POWER_SUPPLY_PROP_ONLINE,
@@ -57,26 +46,6 @@ static enum power_supply_property usb_psy_props[] = {
 	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
 	POWER_SUPPLY_PROP_TYPE,
 };
-
-/* One restart per connection: any later drop is reported at once. */
-static bool usb_psy_may_restart(struct usb_psy_info *info)
-{
-	lockdep_assert_held(&info->restart_lock);
-
-	return info->connected && !info->restarted &&
-	       ktime_ms_delta(ktime_get_boottime(), info->connect_time) <
-		       USB_PSY_RESTART_WINDOW_MS;
-}
-
-static int usb_psy_reported_online(struct usb_psy_info *info, int online)
-{
-	if (online)
-		return online;
-
-	/* The drop can be read here before its event has been handled */
-	guard(spinlock)(&info->restart_lock);
-	return info->restarting || usb_psy_may_restart(info);
-}
 
 static int usb_psy_get_prop(struct power_supply *psy,
 			    enum power_supply_property psp,
@@ -91,13 +60,13 @@ static int usb_psy_get_prop(struct power_supply *psy,
 		(void)mca_strategy_func_get_status(
 			STRATEGY_FUNC_TYPE_BUCK_CHARGE,
 			STRATEGY_STATUS_TYPE_ONLINE, &info->present);
-		val->intval = usb_psy_reported_online(info, info->present);
+		val->intval = info->present;
 		break;
 	case POWER_SUPPLY_PROP_ONLINE:
 		(void)mca_strategy_func_get_status(
 			STRATEGY_FUNC_TYPE_BUCK_CHARGE,
 			STRATEGY_STATUS_TYPE_ONLINE, &info->online);
-		val->intval = usb_psy_reported_online(info, info->online);
+		val->intval = info->online;
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
 		(void)platform_class_buckchg_ops_get_usb_sns_volt(
@@ -183,81 +152,8 @@ static struct power_supply_desc _usb_psy_desc = {
 	.property_is_writeable = usb_psy_prop_is_writeable,
 };
 
-static void usb_psy_changed(struct usb_psy_info *info)
-{
-	power_supply_changed(info->usb_psy);
-	if (!info->batt_psy)
-		info->batt_psy = power_supply_get_by_name("battery");
-
-	if (info->batt_psy)
-		power_supply_changed(info->batt_psy);
-}
-
-static void usb_psy_restart_work(struct work_struct *work)
-{
-	struct usb_psy_info *info = container_of(
-		to_delayed_work(work), struct usb_psy_info, restart_work);
-
-	scoped_guard(spinlock, &info->restart_lock) {
-		if (!info->restarting)
-			return;
-		info->restarting = false;
-		info->connected = false;
-		info->usb_psy_desc->type = POWER_SUPPLY_TYPE_UNKNOWN;
-	}
-
-	mca_log_info("charger did not come back\n");
-	usb_psy_changed(info);
-}
-
-/* Call with the real state of VBUS, before the charger type is updated. */
-void business_charger_usb_psy_note_online(struct usb_psy_info *info,
-					  bool online)
-{
-	bool wait = false;
-
-	if (!info)
-		return;
-
-	scoped_guard(spinlock, &info->restart_lock) {
-		if (online) {
-			if (info->restarting) {
-				info->restarting = false;
-				cancel_delayed_work(&info->restart_work);
-			} else if (!info->connected) {
-				info->connected = true;
-				info->restarted = false;
-				info->connect_time = ktime_get_boottime();
-			}
-		} else if (usb_psy_may_restart(info)) {
-			info->restarting = true;
-			info->restarted = true;
-			wait = true;
-			schedule_delayed_work(
-				&info->restart_work,
-				msecs_to_jiffies(USB_PSY_RESTART_TIME_MS));
-		} else if (!info->restarting) {
-			info->connected = false;
-		}
-	}
-
-	if (wait) {
-		/* Not asleep before it is known whether the charger is gone */
-		pm_wakeup_dev_event(&info->usb_psy->dev,
-				    USB_PSY_RESTART_TIME_MS + 200, true);
-		mca_log_info("wait for the charger to come back\n");
-	}
-}
-
 void business_charger_update_usb_psy(int real_type, struct usb_psy_info *info)
 {
-	if (real_type == XM_CHARGER_TYPE_UNKNOW) {
-		guard(spinlock)(&info->restart_lock);
-		/* It is still the same charger */
-		if (info->restarting)
-			return;
-	}
-
 	switch (real_type) {
 	case XM_CHARGER_TYPE_SDP:
 		info->usb_psy_desc->type = POWER_SUPPLY_TYPE_USB;
@@ -288,7 +184,12 @@ void business_charger_update_usb_psy(int real_type, struct usb_psy_info *info)
 		break;
 	}
 
-	usb_psy_changed(info);
+	power_supply_changed(info->usb_psy);
+	if (!info->batt_psy)
+		info->batt_psy = power_supply_get_by_name("battery");
+
+	if (info->batt_psy)
+		power_supply_changed(info->batt_psy);
 }
 
 void business_usb_psy_event_process(struct usb_psy_info *info)
@@ -327,8 +228,6 @@ struct usb_psy_info *business_charger_usb_psy_init(struct device *dev)
 		return NULL;
 
 	info->dev = dev;
-	spin_lock_init(&info->restart_lock);
-	INIT_DELAYED_WORK(&info->restart_work, usb_psy_restart_work);
 	rc = charger_usb_psy_init(info);
 	if (rc < 0) {
 		pr_err("Couldn't init usb psy rc=%d\n", rc);
@@ -348,6 +247,5 @@ void business_charger_usb_psy_deinit(struct usb_psy_info *info)
 	if (!info || !info->usb_psy)
 		return;
 
-	cancel_delayed_work_sync(&info->restart_work);
 	power_supply_unregister(info->usb_psy);
 }
