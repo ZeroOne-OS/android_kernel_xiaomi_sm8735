@@ -29,6 +29,11 @@ struct pd_auth_strategy {
 	struct device *dev;
 	int verify_porcess_end;
 	int pd_verified_type;
+	struct mutex restart_lock;
+	struct delayed_work restart_work;
+	struct notifier_block connect_nb;
+	bool verifying;
+	bool interrupted;
 };
 
 enum pd_auth_attr_list {

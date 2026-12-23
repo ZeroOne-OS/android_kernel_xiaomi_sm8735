@@ -486,6 +486,21 @@ int protocol_class_pd_set_verify_process(unsigned int port_num, int verify_proce
 }
 EXPORT_SYMBOL(protocol_class_pd_set_verify_process);
 
+/* Shared by the pd auth strategy, which decides, and the class in sysfs */
+static bool g_pd_auth_restart;
+
+void protocol_class_pd_set_auth_restart(bool restart)
+{
+	WRITE_ONCE(g_pd_auth_restart, restart);
+}
+EXPORT_SYMBOL(protocol_class_pd_set_auth_restart);
+
+bool protocol_class_pd_get_auth_restart(void)
+{
+	return READ_ONCE(g_pd_auth_restart);
+}
+EXPORT_SYMBOL(protocol_class_pd_get_auth_restart);
+
 int protocol_class_pd_get_verify_process(unsigned int port_num, int *verify_process)
 {
 	struct protocol_class_pd_ops_data *temp_data = protocol_class_pd_get_ops_data(port_num);

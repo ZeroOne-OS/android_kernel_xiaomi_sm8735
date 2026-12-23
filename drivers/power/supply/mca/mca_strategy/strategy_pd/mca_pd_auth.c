@@ -23,7 +23,10 @@
 #include <mca/common/mca_charge_mievent.h>
 #include <mca/platform/platform_buckchg_class.h>
 #include "pd_auth.h"
+#include <linux/mutex.h>
+#include <linux/notifier.h>
 #include <linux/power_supply.h>
+#include <linux/workqueue.h>
 #include <mca/common/mca_charge_interface.h>
 
 #ifndef MCA_LOG_TAG
@@ -283,6 +286,98 @@ static void strategy_pd_auth_fail_report_dfx(void)
 	mca_charge_mievent_report(CHARGE_DFX_PD_AUTH_FAILED, &adapter_id, 1);
 }
 
+/*
+ * batterysecret verifies a charger once and remembers that it did, passed or
+ * not, until it finds real_type without a PD charger. It looks only when the
+ * usb power supply changes, and not while it waits for an answer of the
+ * charger, which takes up to 3 s for each command. When a charger drops out in
+ * the middle of that and is back in time, it never sees the charger missing:
+ * the attempt fails, the charger is not verified again, and charges without
+ * its high voltage mode until it is unplugged.
+ *
+ * So when an attempt was interrupted, its result is not taken, real_type reads
+ * as no charger for a moment after it has ended, and then the change is sent
+ * again. The attempt that follows is for the charger that is there now.
+ */
+#define PD_AUTH_RESTART_DELAY_MS 300
+/* For a batterysecret that never ends its attempt */
+#define PD_AUTH_RESTART_TIMEOUT_MS 30000
+
+static void strategy_pd_auth_usb_changed(void)
+{
+	struct power_supply *usb_psy = power_supply_get_by_name("usb");
+
+	if (!usb_psy)
+		return;
+	power_supply_changed(usb_psy);
+	power_supply_put(usb_psy);
+}
+
+static void strategy_pd_auth_restart_work(struct work_struct *work)
+{
+	struct pd_auth_strategy *info = container_of(
+		to_delayed_work(work), struct pd_auth_strategy, restart_work);
+
+	mutex_lock(&info->restart_lock);
+	info->interrupted = false;
+	protocol_class_pd_set_auth_restart(false);
+	mutex_unlock(&info->restart_lock);
+
+	mca_log_info("verify the charger again\n");
+	strategy_pd_auth_usb_changed();
+}
+
+static int strategy_pd_auth_connect_cb(struct notifier_block *nb,
+				       unsigned long event, void *data)
+{
+	struct pd_auth_strategy *info =
+		container_of(nb, struct pd_auth_strategy, connect_nb);
+
+	if (event != MCA_EVENT_USB_DISCONNECT)
+		return NOTIFY_OK;
+
+	mutex_lock(&info->restart_lock);
+	if (info->verifying) {
+		mca_log_info("charger dropped out while it was verified\n");
+		info->interrupted = true;
+		protocol_class_pd_set_auth_restart(true);
+		mod_delayed_work(system_wq, &info->restart_work,
+				 msecs_to_jiffies(PD_AUTH_RESTART_TIMEOUT_MS));
+	}
+	mutex_unlock(&info->restart_lock);
+
+	return NOTIFY_OK;
+}
+
+static void strategy_pd_auth_set_verifying(struct pd_auth_strategy *info,
+					   bool verifying)
+{
+	bool ended;
+
+	mutex_lock(&info->restart_lock);
+	info->verifying = verifying;
+	ended = info->interrupted && !verifying;
+	if (ended)
+		mod_delayed_work(system_wq, &info->restart_work,
+				 msecs_to_jiffies(PD_AUTH_RESTART_DELAY_MS));
+	mutex_unlock(&info->restart_lock);
+
+	/* batterysecret reads real_type on this one, and misses the charger */
+	if (ended)
+		strategy_pd_auth_usb_changed();
+}
+
+static bool strategy_pd_auth_is_interrupted(struct pd_auth_strategy *info)
+{
+	bool interrupted;
+
+	mutex_lock(&info->restart_lock);
+	interrupted = info->interrupted;
+	mutex_unlock(&info->restart_lock);
+
+	return interrupted;
+}
+
 static ssize_t strategy_pd_auth_sysfs_store(struct device *dev,
 					    struct device_attribute *attr,
 					    const char *buf, size_t count)
@@ -312,6 +407,7 @@ static ssize_t strategy_pd_auth_sysfs_store(struct device *dev,
 			return -EINVAL;
 		}
 		(void)protocol_class_pd_set_verify_process(active_port, value);
+		strategy_pd_auth_set_verifying(info, value);
 		if (info->verify_porcess_end != value)
 			info->verify_porcess_end = value;
 		if (!value) {
@@ -327,6 +423,10 @@ static ssize_t strategy_pd_auth_sysfs_store(struct device *dev,
 			return -EINVAL;
 		}
 		mca_log_info("set pd verified %d\n", value);
+		if (strategy_pd_auth_is_interrupted(info)) {
+			mca_log_info("not of this connection, ignored\n");
+			break;
+		}
 		(void)protocol_class_pd_set_pd_verifed(active_port, value);
 		if (value) {
 			info->pd_verified_type = XM_CHARGER_TYPE_PD_VERIFY;
@@ -394,7 +494,13 @@ static int strategy_pd_auth_probe(struct platform_device *pdev)
 	pd_auth->dev = &pdev->dev;
 	pd_auth->verify_porcess_end = 1;
 	pd_auth->pd_verified_type = 0;
+	mutex_init(&pd_auth->restart_lock);
+	INIT_DELAYED_WORK(&pd_auth->restart_work,
+			  strategy_pd_auth_restart_work);
 	platform_set_drvdata(pdev, pd_auth);
+	pd_auth->connect_nb.notifier_call = strategy_pd_auth_connect_cb;
+	(void)mca_event_block_notify_register(MCA_EVENT_TYPE_CHARGER_CONNECT,
+					      &pd_auth->connect_nb);
 	strategy_pd_auth_create_group(pd_auth->dev);
 	mca_log_err("probe end\n");
 
@@ -403,6 +509,12 @@ static int strategy_pd_auth_probe(struct platform_device *pdev)
 
 static void strategy_pd_auth_remove(struct platform_device *pdev)
 {
+	struct pd_auth_strategy *pd_auth = platform_get_drvdata(pdev);
+
+	(void)mca_event_block_notify_unregister(MCA_EVENT_TYPE_CHARGER_CONNECT,
+						&pd_auth->connect_nb);
+	cancel_delayed_work_sync(&pd_auth->restart_work);
+	protocol_class_pd_set_auth_restart(false);
 	strategy_pd_auth_remove_group(&pdev->dev);
 }
 

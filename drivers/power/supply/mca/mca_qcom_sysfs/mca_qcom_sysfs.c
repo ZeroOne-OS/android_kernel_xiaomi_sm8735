@@ -49,6 +49,9 @@ static ssize_t real_type_show(const struct class *class,
 	ret = protocol_class_get_adapter_type(ADAPTER_PROTOCOL_BC12, &type);
 	if (ret < 0)
 		return ret;
+	/* See mca_pd_auth.c: batterysecret has to miss the charger once */
+	if (protocol_class_pd_get_auth_restart())
+		type = XM_CHARGER_TYPE_UNKNOW;
 	s = (type < ARRAY_SIZE(power_supply_usb_type_text)) ?
 		    power_supply_usb_type_text[type] :
 		    "Unknown";

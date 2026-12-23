@@ -146,6 +146,8 @@ int protocol_class_pd_get_data_role(unsigned int port_num, unsigned char *pr);
 int protocol_class_pd_get_current_state(unsigned int port_num, char *current_state, int len);
 int protocol_class_pd_get_pdos(unsigned int port_num, struct pd_pdo *pdos, int count);
 int protocol_class_pd_set_verify_process(unsigned int port_num, int verify_process);
+void protocol_class_pd_set_auth_restart(bool restart);
+bool protocol_class_pd_get_auth_restart(void);
 int protocol_class_pd_get_verify_process(unsigned int port_num, int *verify_process);
 int protocol_class_pd_set_pd_verifed(unsigned int port_num, int pd_verifed);
 int protocol_class_pd_get_pd_verifed(unsigned int port_num, int *pd_verifed);
