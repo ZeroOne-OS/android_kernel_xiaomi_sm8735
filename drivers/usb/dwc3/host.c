@@ -219,6 +219,7 @@ int dwc3_host_init(struct dwc3 *dwc)
 err:
 	dwc->xhci = NULL;
 	platform_device_put(xhci);
+	dwc->xhci = NULL;
 	return ret;
 }
 

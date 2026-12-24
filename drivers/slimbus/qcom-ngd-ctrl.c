@@ -804,10 +804,13 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
 	return 0;
 
 rx_post_err:
+	dmaengine_terminate_sync(ctrl->dma_rx_channel);
 	if (!ctrl->r_mem.is_r_mem)
 		dma_free_coherent(dev, size, ctrl->rx_base, ctrl->rx_phys_base);
+	ctrl->rx_base = NULL;
 rel_rx:
 	dma_release_channel(ctrl->dma_rx_channel);
+	ctrl->dma_rx_channel = NULL;
 	return ret;
 }
 
@@ -851,6 +854,7 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
 	return 0;
 rel_tx:
 	dma_release_channel(ctrl->dma_tx_channel);
+	ctrl->dma_tx_channel = NULL;
 	return ret;
 }
 
@@ -1448,26 +1452,30 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
 static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
 {
 	struct device *dev = ctrl->dev;
-	int size;
 
 	SLIM_INFO(ctrl, "SLIM: NGD exit dma\n");
 	if (ctrl->dma_rx_channel) {
 		dmaengine_terminate_sync(ctrl->dma_rx_channel);
+		if (!ctrl->r_mem.is_r_mem)
+			dma_free_coherent(dev,
+					  QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN,
+					  ctrl->rx_base, ctrl->rx_phys_base);
+		ctrl->rx_base = NULL;
 		dma_release_channel(ctrl->dma_rx_channel);
 	}
 
 	if (ctrl->dma_tx_channel) {
 		dmaengine_terminate_sync(ctrl->dma_tx_channel);
+		if (!ctrl->r_mem.is_r_mem)
+			dma_free_coherent(dev,
+					  (QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN,
+					  ctrl->tx_base, ctrl->tx_phys_base);
+		ctrl->tx_base = NULL;
 		dma_release_channel(ctrl->dma_tx_channel);
 	}
 
-	if (!ctrl->r_mem.is_r_mem) {
-		size = QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN;
-		dma_free_coherent(dev, size, ctrl->rx_base, ctrl->rx_phys_base);
-		size = ((QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN);
-		dma_free_coherent(dev, size, ctrl->tx_base, ctrl->tx_phys_base);
-		ctrl->tx_base = ctrl->rx_base = NULL;
-	} else {
+	/* Remote memory is mapped once at probe: only rewind to its start. */
+	if (ctrl->r_mem.is_r_mem) {
 		ctrl->r_mem.r_vbase = ctrl->r_mem.r_vsbase;
 		ctrl->r_mem.r_res->start = ctrl->r_mem.r_pbase;
 	}
