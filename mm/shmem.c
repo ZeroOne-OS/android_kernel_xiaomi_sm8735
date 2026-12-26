@@ -1965,6 +1965,68 @@ unlock:
 	return ERR_PTR(error);
 }
 
+static DECLARE_WAIT_QUEUE_HEAD(shmem_swapcache_wq);
+
+/*
+ * Read an order-0 entry of a synchronous swap device (zram) straight into a
+ * new folio, without adding it to the swap cache first.
+ *
+ * The folio is not taken from shmem_alloc_folio() on purpose: its vendor hook
+ * hands out pages a driver prepared for new data, and swapin never used them.
+ */
+static struct folio *shmem_swapin_direct(struct shmem_inode_info *info,
+		struct vm_area_struct *vma, pgoff_t index,
+		swp_entry_t entry, gfp_t gfp)
+{
+	DECLARE_WAITQUEUE(wait, current);
+	struct mempolicy *mpol;
+	struct folio *folio;
+	void *shadow;
+	pgoff_t ilx;
+
+	mpol = shmem_get_pgoff_policy(info, index, 0, &ilx);
+	folio = folio_alloc_mpol(gfp, 0, mpol, ilx, numa_node_id());
+	mpol_cond_put(mpol);
+	if (!folio)
+		return ERR_PTR(-ENOMEM);
+
+	if (mem_cgroup_swapin_charge_folio(folio, vma ? vma->vm_mm : NULL,
+					   gfp, entry)) {
+		folio_put(folio);
+		return ERR_PTR(-ENOMEM);
+	}
+
+	/* The swap cache flag keeps parallel swapins of this entry out. */
+	if (swapcache_prepare(entry, 1)) {
+		folio_put(folio);
+		/* Relax a bit to prevent rapid repeated page faults */
+		add_wait_queue(&shmem_swapcache_wq, &wait);
+		schedule_timeout_uninterruptible(1);
+		remove_wait_queue(&shmem_swapcache_wq, &wait);
+		return ERR_PTR(-EEXIST);
+	}
+
+	__folio_set_locked(folio);
+	__folio_set_swapbacked(folio);
+	folio->swap = entry;
+
+	mem_cgroup_swapin_uncharge_swap(entry, 1);
+	shadow = get_shadow_from_swap_cache(entry);
+	if (shadow)
+		workingset_refault(folio, shadow);
+	folio_add_lru(folio);
+	swap_read_folio(folio, NULL);
+	return folio;
+}
+
+static void shmem_swapin_direct_done(struct swap_info_struct *si,
+				     swp_entry_t entry)
+{
+	swapcache_clear(si, entry, 1);
+	if (waitqueue_active(&shmem_swapcache_wq))
+		wake_up(&shmem_swapcache_wq);
+}
+
 /*
  * When a page is moved from swapcache to shmem filecache (either by the
  * usual swapin of shmem_get_folio_gfp(), or by the less common swapoff of
@@ -2068,7 +2130,8 @@ static int shmem_replace_folio(struct folio **foliop, gfp_t gfp,
 }
 
 static void shmem_set_folio_swapin_error(struct inode *inode, pgoff_t index,
-					 struct folio *folio, swp_entry_t swap)
+					 struct folio *folio, swp_entry_t swap,
+					 bool skip_swapcache)
 {
 	struct address_space *mapping = inode->i_mapping;
 	swp_entry_t swapin_error;
@@ -2084,7 +2147,8 @@ static void shmem_set_folio_swapin_error(struct inode *inode, pgoff_t index,
 
 	nr_pages = folio_nr_pages(folio);
 	folio_wait_writeback(folio);
-	delete_from_swap_cache(folio);
+	if (!skip_swapcache)
+		delete_from_swap_cache(folio);
 	/*
 	 * Let shmem_recalc_inode() reduce alloced and release the block charge
 	 * for the freed swap pages.
@@ -2187,6 +2251,7 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 	struct shmem_inode_info *info = SHMEM_I(inode);
 	struct swap_info_struct *si;
 	struct folio *folio = NULL;
+	bool skip_swapcache = false;
 	swp_entry_t swap;
 	int error, nr_pages, order, split_order;
 
@@ -2219,6 +2284,21 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 			*fault_type |= VM_FAULT_MAJOR;
 			count_vm_event(PGMAJFAULT);
 			count_memcg_event_mm(fault_mm, PGMAJFAULT);
+		}
+
+		/* Skip the swap cache for a synchronous device. */
+		if (!order && data_race(si->flags & SWP_SYNCHRONOUS_IO)) {
+			folio = shmem_swapin_direct(info, vma, index, swap, gfp);
+			if (!IS_ERR(folio)) {
+				skip_swapcache = true;
+				goto alloced;
+			}
+
+			/* Without memory, let the swap cache path try. */
+			error = PTR_ERR(folio);
+			folio = NULL;
+			if (error == -EEXIST)
+				goto failed;
 		}
 
 		/*
@@ -2279,6 +2359,7 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 		index = round_down(index, 1 << folio_order(folio));
 	}
 
+alloced:
 	/*
 	 * We have to do this with the folio locked to prevent races.
 	 * The shmem_confirm_swap below only checks if the first swap
@@ -2288,7 +2369,7 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 	 */
 	folio_lock(folio);
 	trace_android_vh_shmem_swapin_folio(folio);
-	if (!folio_test_swapcache(folio) ||
+	if ((!skip_swapcache && !folio_test_swapcache(folio)) ||
 	    shmem_confirm_swap(mapping, index, swap) < 0 ||
 	    folio->swap.val != swap.val) {
 		error = -EEXIST;
@@ -2307,7 +2388,7 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 	 */
 	arch_swap_restore(folio_swap(swap, folio), folio);
 
-	if (shmem_should_replace_folio(folio, gfp)) {
+	if (!skip_swapcache && shmem_should_replace_folio(folio, gfp)) {
 		error = shmem_replace_folio(&folio, gfp, info, index, vma);
 		if (error)
 			goto failed;
@@ -2325,7 +2406,12 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
 	if (sgp == SGP_WRITE)
 		folio_mark_accessed(folio);
 
-	delete_from_swap_cache(folio);
+	if (skip_swapcache) {
+		folio->swap.val = 0;
+		shmem_swapin_direct_done(si, swap);
+	} else {
+		delete_from_swap_cache(folio);
+	}
 	folio_mark_dirty(folio);
 	swap_free_nr(swap, nr_pages);
 	put_swap_device(si);
@@ -2336,8 +2422,11 @@ failed:
 	if (shmem_confirm_swap(mapping, index, swap) < 0)
 		error = -EEXIST;
 	if (error == -EIO)
-		shmem_set_folio_swapin_error(inode, index, folio, swap);
+		shmem_set_folio_swapin_error(inode, index, folio, swap,
+					     skip_swapcache);
 unlock:
+	if (skip_swapcache)
+		shmem_swapin_direct_done(si, swap);
 	if (folio) {
 		folio_unlock(folio);
 		folio_put(folio);
