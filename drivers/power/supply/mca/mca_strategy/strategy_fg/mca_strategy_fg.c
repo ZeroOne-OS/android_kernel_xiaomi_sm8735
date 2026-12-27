@@ -1308,8 +1308,8 @@ static void strategy_fg_report_battery_status_changed(struct strategy_fg *fg)
 	int batt_temp = fg->batt_temperature / 10;
 
 	if (fg->batt_ui_soc != last_soc || batt_temp != last_temp) {
-		mca_log_err("ui_soc: %d => %d, temp: %d => %d\n", last_soc,
-			    fg->batt_ui_soc, last_temp, batt_temp);
+		mca_log_info("ui_soc: %d => %d, temp: %d => %d\n", last_soc,
+			     fg->batt_ui_soc, last_temp, batt_temp);
 		last_soc = fg->batt_ui_soc;
 		last_temp = batt_temp;
 		mca_event_block_notify(MCA_EVENT_TYPE_BATTERY_INFO,
@@ -2044,10 +2044,10 @@ static void charge_slowly_monitor_func(struct strategy_fg *fg)
 	int batt_rm_thr, usable_capacity, expect_soc;
 	int dfx_data[CHARGE_SLOWLY_DFX_PARA_NUM];
 
-	mca_log_err("realtype:%d, soc:%d, rm:%d\n", fg->real_type,
-		    fg->batt_ui_soc, now_rm);
-	mca_log_err("time:%d, timeplugin:%d plugin:%d\n", (int)nowtime,
-		    (int)nowplugintime, (int)fg->online_time);
+	mca_log_debug("realtype:%d, soc:%d, rm:%d\n", fg->real_type,
+		      fg->batt_ui_soc, now_rm);
+	mca_log_debug("time:%d, timeplugin:%d plugin:%d\n", (int)nowtime,
+		      (int)nowplugintime, (int)fg->online_time);
 	nowplugintime = ktime_get_boottime_seconds();
 
 	if (fg->real_type != XM_CHARGER_TYPE_PPS) {
@@ -2490,7 +2490,8 @@ static int fg_update_status(struct strategy_fg *fg, bool prohibit_jump)
 
 	fg_abnormal_temp_notify_mievent(fg);
 
-	mca_log_err(
+	/* Straight to the kernel log, bug reports about charging need this line */
+	pr_info("[" MCA_LOG_TAG "]"
 		"UISOC:%d CURRENT:%d RSOC:%d VOLTAGE:%d TEMP:%d PVBAT:%d PIBAT:%d PTBAT:%d HEALTH:%d\n",
 		fg->batt_ui_soc, fg->batt_current, fg->batt_rsoc,
 		fg->batt_voltage, fg->batt_temperature, fg->pack_vbat,
