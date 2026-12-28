@@ -2842,3 +2842,13 @@ config SENSORS_HP_WMI
 endif # ACPI
 
 endif # HWMON
+
+if HWMON
+
+config SENSORS_QTI_AMOLED_ECM
+	tristate "Qualcomm Technologies, Inc. AMOLED Current Monitor"
+	depends on SPMI
+	help
+	  Measures the power of the OLED display for one or more frames.
+
+endif # HWMON

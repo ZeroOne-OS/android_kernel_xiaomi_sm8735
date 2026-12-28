@@ -5947,8 +5947,9 @@ static struct workqueue_struct *__alloc_workqueue(const char *fmt,
 	 * This code can be removed after workqueue are unbound by default
 	 */
 	if (unlikely(!(flags & (WQ_UNBOUND | WQ_PERCPU)))) {
-		WARN_ONCE(1, "workqueue: %s is using neither WQ_PERCPU or WQ_UNBOUND. "
-			  "Setting WQ_PERCPU.\n", wq->name);
+		/* The vendor modules come from 6.12, where per-CPU is the default */
+		pr_debug("workqueue: %s is using neither WQ_PERCPU or WQ_UNBOUND. Setting WQ_PERCPU.\n",
+			 wq->name);
 		flags |= WQ_PERCPU;
 	} else if (unlikely((flags & WQ_PERCPU) && (flags & WQ_UNBOUND))) {
 		WARN_ONCE(1, "workqueue: %s uses both WQ_PERCPU and WQ_UNBOUND. "
