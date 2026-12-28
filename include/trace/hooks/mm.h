@@ -9,6 +9,11 @@
 
 #include <trace/hooks/vendor_hooks.h>
 
+struct shmem_inode_info;
+DECLARE_RESTRICTED_HOOK(android_rvh_shmem_get_folio,
+	TP_PROTO(struct shmem_inode_info *info, struct folio **folio, int order),
+	TP_ARGS(info, folio, order), 1);
+
 DECLARE_RESTRICTED_HOOK(android_rvh_bitmap_find_best_next_area,
 		TP_PROTO(unsigned long *bitmap,
 			unsigned long bitmap_maxno,

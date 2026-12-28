@@ -174,7 +174,7 @@ modpost-args += -i $(objtree)/Module.symvers
 modpost-deps += $(objtree)/Module.symvers
 endif
 
-modpost-args += -e $(addprefix -i , $(KBUILD_EXTRA_SYMBOLS))
+modpost-args += -e $(addprefix -i , $(sort $(realpath $(wildcard $(KBUILD_EXTRA_SYMBOLS)) $(LAB_EXTRA_SYMBOLS))))
 
 endif # ($(KBUILD_EXTMOD),)
 

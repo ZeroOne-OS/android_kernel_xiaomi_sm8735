@@ -41,6 +41,7 @@
 #include <linux/swapfile.h>
 #include <linux/iversion.h>
 #include <linux/unicode.h>
+#include <trace/hooks/mm.h>
 #include <linux/swap_ops.h>
 #include "swap.h"
 
@@ -1975,10 +1976,12 @@ static struct folio *shmem_alloc_folio(gfp_t gfp, int order,
 {
 	struct mempolicy *mpol;
 	pgoff_t ilx;
-	struct folio *folio;
+	struct folio *folio = NULL;
 
 	mpol = shmem_get_pgoff_policy(info, index, order, &ilx);
-	folio = folio_alloc_mpol(gfp, order, mpol, ilx, numa_node_id());
+	trace_android_rvh_shmem_get_folio(info, &folio, order);
+	if (!folio)
+		folio = folio_alloc_mpol(gfp, order, mpol, ilx, numa_node_id());
 	mpol_cond_put(mpol);
 
 	return folio;
@@ -6090,3 +6093,46 @@ struct page *shmem_read_mapping_page_gfp(struct address_space *mapping,
 	return page;
 }
 EXPORT_SYMBOL_GPL(shmem_read_mapping_page_gfp);
+
+/**
+ * reclaim_shmem_address_space - write a whole shmem mapping out to swap
+ * @mapping: the mapping of a shmem file nobody maps any more
+ *
+ * KGSL calls this for the buffers of background apps.
+ */
+int reclaim_shmem_address_space(struct address_space *mapping)
+{
+	XA_STATE(xas, &mapping->i_pages, 0);
+	struct folio *folio;
+	LIST_HEAD(folios);
+
+	if (!shmem_mapping(mapping))
+		return -EINVAL;
+
+	lru_add_drain();
+
+	rcu_read_lock();
+	xas_for_each(&xas, folio, ULONG_MAX) {
+		if (xas_retry(&xas, folio) || xa_is_value(folio))
+			continue;
+		if (!folio_try_get(folio))
+			continue;
+		if (unlikely(folio != xas_reload(&xas)) || !folio_isolate_lru(folio)) {
+			folio_put(folio);
+			continue;
+		}
+
+		/* The isolation holds its own reference */
+		folio_put(folio);
+		list_add(&folio->lru, &folios);
+
+		if (need_resched()) {
+			xas_pause(&xas);
+			cond_resched_rcu();
+		}
+	}
+	rcu_read_unlock();
+
+	return reclaim_pages(&folios);
+}
+EXPORT_SYMBOL_GPL(reclaim_shmem_address_space);

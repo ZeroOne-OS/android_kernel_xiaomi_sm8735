@@ -61,6 +61,7 @@
 #include <trace/hooks/ufshcd.h>
 #include <trace/hooks/vmscan.h>
 #include <trace/hooks/wqlockup.h>
+EXPORT_TRACEPOINT_SYMBOL_GPL(android_rvh_shmem_get_folio);
 EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_binder_set_priority);
 EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_binder_restore_priority);
 /* keep-sorted end */

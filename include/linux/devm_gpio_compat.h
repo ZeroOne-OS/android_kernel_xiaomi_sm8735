@@ -6,6 +6,13 @@
 #include <linux/device.h>
 #include <linux/gpio.h>
 
+/* The table entry of gpio_request_array(), still used by the camera driver */
+struct gpio {
+	unsigned int gpio;
+	unsigned long flags;
+	const char *label;
+};
+
 static inline void devm_gpio_compat_free(void *gpio)
 {
 	gpio_free((unsigned long)gpio);

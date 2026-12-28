@@ -11682,7 +11682,7 @@ EXPORT_SYMBOL(register_netdevice);
  * The setup steps dummy netdevs need which normal netdevs get by going
  * through register_netdevice().
  */
-static void init_dummy_netdev(struct net_device *dev)
+void init_dummy_netdev(struct net_device *dev)
 {
 	/* make sure we BUG if trying to hit standard
 	 * register/unregister code path
@@ -11698,6 +11698,7 @@ static void init_dummy_netdev(struct net_device *dev)
 	 * its refcount.
 	 */
 }
+EXPORT_SYMBOL_GPL(init_dummy_netdev);
 
 /**
  *	register_netdev	- register a network device

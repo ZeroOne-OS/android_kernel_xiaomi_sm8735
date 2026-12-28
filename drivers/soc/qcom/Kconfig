@@ -1637,6 +1637,23 @@ config DEEPSLEEP
 	  If not sure, say N.
 
 menu "Qualcomm SoC drivers, vendor"
+config QCOM_EXTERNAL_MODULE_HELPERS
+	tristate "Libraries for the external Qualcomm modules"
+	depends on ARCH_QCOM && DRM && SND_SOC
+	default m
+	select DRM_DISPLAY_HELPER
+	select DRM_DISPLAY_DP_HELPER
+	select DRM_DISPLAY_DSC_HELPER
+	select DRM_DISPLAY_HDCP_HELPER
+	select DRM_DISPLAY_HDMI_HELPER
+	select DRM_KMS_HELPER
+	select DRM_CLIENT
+	select SND_SOC_HDMI_CODEC
+	select CRYPTO_RNG
+	help
+	  The display, audio and crypto drivers are built outside of the kernel
+	  tree. These helpers have no prompt, so something has to select them.
+
 source "drivers/soc/qcom/memshare/Kconfig"
 source "drivers/soc/qcom/hab/Kconfig"
 source "drivers/soc/qcom/dcvs/Kconfig"

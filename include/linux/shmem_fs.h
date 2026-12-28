@@ -2,6 +2,7 @@
 #ifndef __SHMEM_FS_H
 #define __SHMEM_FS_H
 
+#include <linux/android_vendor.h>
 #include <linux/file.h>
 #include <linux/swap.h>
 #include <linux/mempolicy.h>
@@ -56,6 +57,7 @@ struct shmem_inode_info {
 	struct dquot __rcu	*i_dquot[MAXQUOTAS];
 #endif
 	struct inode		vfs_inode;
+	ANDROID_VENDOR_DATA(1);
 };
 
 #define SHMEM_FL_USER_VISIBLE		(FS_FL_USER_VISIBLE | FS_CASEFOLD_FL)
@@ -230,5 +232,7 @@ extern bool shmem_charge(struct inode *inode, long pages);
 extern const struct dquot_operations shmem_quota_operations;
 extern struct quota_format_type shmem_quota_format;
 #endif /* CONFIG_TMPFS_QUOTA */
+
+int reclaim_shmem_address_space(struct address_space *mapping);
 
 #endif
