@@ -415,6 +415,8 @@ struct tcp_sock {
 	u8	keepalive_probes; /* num of allowed keep alive probes	*/
 	u8	accecn_fail_mode:4,	/* AccECN failure handling */
 		saw_accecn_opt:2;	/* An AccECN option was seen */
+	u8	fast_ack_mode:2,	/* which fast ack mode ? */
+		tlp_orig_data_app_limited:1; /* app-limited before TLP rtx? */
 	u32	tcp_tx_delay;	/* delay (in usec) added to TX packets */
 
 /* RTT measurement */
