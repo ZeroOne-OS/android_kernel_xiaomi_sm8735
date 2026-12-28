@@ -614,6 +614,9 @@ LINUXINCLUDE    := \
 		-I$(objtree)/include \
 		$(USERINCLUDE)
 
+# Qualcomm drivers include private headers by their full path
+LINUXINCLUDE    += -I$(srctree)
+
 KBUILD_AFLAGS   := -D__ASSEMBLY__ -fno-PIE
 
 KBUILD_CFLAGS :=

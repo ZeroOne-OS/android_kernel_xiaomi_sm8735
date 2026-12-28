@@ -495,7 +495,7 @@ static ssize_t telemetry_status_show(struct device *dev,
 static DEVICE_ATTR_RO(telemetry_status);
 
 static ssize_t telemetry_data_read(struct file *filp, struct kobject *kobj,
-				   struct bin_attribute *attr, char *buf, loff_t off,
+				   const struct bin_attribute *attr, char *buf, loff_t off,
 				   size_t count)
 {
 	struct batt_telemetry_dev *tdev = dev_get_drvdata(kobj_to_dev(kobj));
