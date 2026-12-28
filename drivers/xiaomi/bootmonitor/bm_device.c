@@ -442,8 +442,8 @@ int write_blackbox_header(struct bootmonitor_context *cxt, char *buffer,
 		version_change = 1;
 		boot_monitor_header.version_change = version_change;
 		/*record boefor version(null)*/
-		strncpy(before_fingerprint, BEFORE_VERSION,
-			sizeof(before_fingerprint) - 1);
+		strscpy(before_fingerprint, BEFORE_VERSION,
+			sizeof(before_fingerprint));
 		before_fingerprint[sizeof(before_fingerprint) - 1] = '\0';
 	} else {
 		/*record version change status*/
@@ -457,19 +457,20 @@ int write_blackbox_header(struct bootmonitor_context *cxt, char *buffer,
 			version_change = 1;
 		boot_monitor_header.version_change = version_change;
 		/*record boefor version*/
-		strncpy(before_fingerprint, boot_monitor_header.os_version,
-			sizeof(boot_monitor_header.os_version) - 1);
+		strscpy(before_fingerprint, boot_monitor_header.os_version,
+			min(sizeof(before_fingerprint),
+			    sizeof(boot_monitor_header.os_version)));
 		before_fingerprint[sizeof(before_fingerprint) - 1] = '\0';
 	}
 	boot_monitor_header.boot_index = black_box_log_table_header.boot_index;
 	/*record this version*/
-	strncpy(boot_monitor_header.os_version, build_fingerprint,
-		sizeof(boot_monitor_header.os_version) - 1);
+	strscpy(boot_monitor_header.os_version, build_fingerprint,
+		sizeof(boot_monitor_header.os_version));
 	boot_monitor_header
 		.os_version[sizeof(boot_monitor_header.os_version) - 1] = '\0';
 	/*record timeout event*/
-	strncpy(boot_monitor_header.event, bm_boot_events[bm_event_counts].name,
-		sizeof(boot_monitor_header.event) - 1);
+	strscpy(boot_monitor_header.event, bm_boot_events[bm_event_counts].name,
+		sizeof(boot_monitor_header.event));
 	boot_monitor_header.event[sizeof(boot_monitor_header.event) - 1] = '\0';
 	boot_monitor_header.status = false;
 	if (version_change == 1) {

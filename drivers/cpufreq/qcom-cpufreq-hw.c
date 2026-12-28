@@ -853,8 +853,6 @@ static void qcom_cpufreq_ready(struct cpufreq_policy *policy)
 }
 
 static struct freq_attr *qcom_cpufreq_hw_attr[] = {
-	&cpufreq_freq_attr_scaling_available_freqs,
-	&cpufreq_freq_attr_scaling_boost_freqs,
 	NULL
 };
 

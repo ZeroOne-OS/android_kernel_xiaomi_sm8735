@@ -1336,3 +1336,4 @@ module_platform_driver(qcom_flash_led_driver);
 
 MODULE_DESCRIPTION("QCOM Flash LED driver");
 MODULE_LICENSE("GPL");
+MODULE_IMPORT_NS("IIO_CONSUMER");
