@@ -1058,7 +1058,7 @@ MODULE_PARM_DESC(pcie_sm_regs, "This is needed to override the PWR_CTRL/MASK reg
  * Ioremap covering the full PCIE_SM PWR_CTRL/MASK override register range,
  * sized and validated from pcie_sm_regs[]. Owned entirely by pcie_init() and
  * pcie_exit() -- independent of any single PCIe instance's probe/remove
- * lifecycle, so msm_pcie_syscore_resume() stays valid regardless of which
+ * lifecycle, so msm_pcie_syscore_resume(NULL) stays valid regardless of which
  * (or how many) CESTA instances are currently probed.
  */
 static void __iomem *pcie_sm_base;
@@ -11629,7 +11629,7 @@ static void msm_pcie_lock_init(struct msm_pcie_dev_t *pcie_dev)
  * Program the PWR_CTRL/PWR_MASK override-enable for every configured PCIe
  * instance over the pre-mapped pcie_sm_base. Shared by the boot-time
  * programming in msm_pcie_sm_override_init() and the post-hibernation
- * restore in msm_pcie_syscore_resume() so both paths use identical
+ * restore in msm_pcie_syscore_resume(NULL) so both paths use identical
  * addressing and cannot drift apart.
  */
 static void msm_pcie_write_sm_overrides(void)
@@ -11664,7 +11664,7 @@ static void msm_pcie_write_sm_overrides(void)
  * offline. Must not sleep -- only atomic MMIO and pr_debug/pr_warn are
  * permitted here.
  */
-static void msm_pcie_syscore_resume(void)
+static void msm_pcie_syscore_resume(void *data)
 {
 	if (count != MAX_PCIE_SM_REGS)
 		return;
@@ -11683,8 +11683,12 @@ static void msm_pcie_syscore_resume(void)
 }
 
 /* .suspend not needed - overrides are re-applied unconditionally on resume */
-static struct syscore_ops msm_pcie_syscore_ops = {
+static const struct syscore_ops msm_pcie_syscore_ops = {
 	.resume = msm_pcie_syscore_resume,
+};
+
+static struct syscore msm_pcie_syscore_ops_syscore = {
+	.ops = &msm_pcie_syscore_ops,
 };
 
 /*
@@ -11692,7 +11696,7 @@ static struct syscore_ops msm_pcie_syscore_ops = {
  * the pcie_sm_regs[] module param, ioremap the full override register range
  * into pcie_sm_base, program the boot-time overrides, and register the
  * syscore_ops that reapply them after hibernation. This is the single place
- * that interprets pcie_sm_regs[]/count,  msm_pcie_syscore_resume() only
+ * that interprets pcie_sm_regs[]/count,  msm_pcie_syscore_resume(NULL) only
  * consumes the already-validated pcie_sm_base set up here.
  *
  * No-op (and non-fatal) if pcie_sm_regs[] is not fully configured or fails
@@ -11734,7 +11738,7 @@ static void __init msm_pcie_sm_override_init(void)
 
 	msm_pcie_write_sm_overrides();
 
-	register_syscore_ops(&msm_pcie_syscore_ops);
+	register_syscore(&msm_pcie_syscore_ops_syscore);
 	pcie_sm_syscore_registered = true;
 }
 
@@ -11746,7 +11750,7 @@ static void __init msm_pcie_sm_override_init(void)
 static void msm_pcie_sm_override_exit(void)
 {
 	if (pcie_sm_syscore_registered) {
-		unregister_syscore_ops(&msm_pcie_syscore_ops);
+		unregister_syscore(&msm_pcie_syscore_ops_syscore);
 		pcie_sm_syscore_registered = false;
 	}
 

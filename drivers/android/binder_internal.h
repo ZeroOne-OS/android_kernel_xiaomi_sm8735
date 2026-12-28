@@ -583,6 +583,7 @@ struct binder_transaction {
 	unsigned int    flags;
 	struct binder_priority priority;
 	struct binder_priority saved_priority;
+	u64 android_vendor_data1;
 	bool set_priority_called;
 	bool is_nested;
 	kuid_t  sender_euid;

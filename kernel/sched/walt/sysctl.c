@@ -717,7 +717,7 @@ unlock_mutex:
 	return ret;
 }
 
-#ifdef CONFIG_PROC_SYSCTL
+#ifdef CONFIG_SYSCTL
 static void sched_update_updown_migrate_values(bool up)
 {
 	int i = 0;
@@ -1270,7 +1270,7 @@ unlock_mutex:
 	return ret;
 }
 
-#endif /* CONFIG_PROC_SYSCTL */
+#endif /* CONFIG_SYSCTL */
 
 static int sysctl_sched_sibling_cluster_map[4] = {-1, -1, -1, -1};
 static int sched_sibling_cluster_handler(const struct ctl_table *table, int write,

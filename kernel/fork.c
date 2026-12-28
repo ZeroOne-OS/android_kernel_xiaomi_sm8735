@@ -969,6 +969,9 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 
 	setup_thread_stack(tsk, orig);
 	clear_user_return_notifier(tsk);
+#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
+	android_init_dynamic_vendor_data(tsk);
+#endif
 	clear_tsk_need_resched(tsk);
 	set_task_stack_end_magic(tsk);
 	clear_syscall_work_syscall_user_dispatch(tsk);

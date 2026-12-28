@@ -108,4 +108,46 @@ struct clk_register_data {
 	u32 offset;
 };
 
+/* The clk core dropped divider_round_rate(): same result through determine_rate */
+static inline long qcom_divider_round_rate(struct clk_hw *hw, unsigned long rate,
+					   unsigned long *prate,
+					   const struct clk_div_table *table,
+					   u8 width, unsigned long flags)
+{
+	struct clk_rate_request req = {
+		.rate = rate,
+		.best_parent_rate = *prate,
+		.best_parent_hw = clk_hw_get_parent(hw),
+	};
+	int ret = divider_determine_rate(hw, &req, table, width, flags);
+
+	if (ret)
+		return ret;
+
+	*prate = req.best_parent_rate;
+
+	return req.rate;
+}
+
+static inline long qcom_divider_ro_round_rate(struct clk_hw *hw, unsigned long rate,
+					      unsigned long *prate,
+					      const struct clk_div_table *table,
+					      u8 width, unsigned long flags,
+					      unsigned int val)
+{
+	struct clk_rate_request req = {
+		.rate = rate,
+		.best_parent_rate = *prate,
+		.best_parent_hw = clk_hw_get_parent(hw),
+	};
+	int ret = divider_ro_determine_rate(hw, &req, table, width, flags, val);
+
+	if (ret)
+		return ret;
+
+	*prate = req.best_parent_rate;
+
+	return req.rate;
+}
+
 #endif

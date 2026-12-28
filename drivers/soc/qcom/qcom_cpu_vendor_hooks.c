@@ -124,7 +124,7 @@ static void __iomem *map_prop_mem(const char *propname)
 	return addr;
 }
 
-static void store_kaslr_offset(void)
+static void store_kaslr_offset(void *data)
 {
 	void __iomem *mem = map_prop_mem("qcom,msm-imem-kaslr_offset");
 
@@ -141,12 +141,16 @@ static void store_kaslr_offset(void)
 }
 
 #else
-static void store_kaslr_offset(void) {}
+static void store_kaslr_offset(void *data) {}
 #endif /* CONFIG_RANDOMIZE_BASE */
 
 #if defined(CONFIG_HIBERNATION)
-static struct syscore_ops kaslr_offset_restore_syscore_ops = {
+static const struct syscore_ops kaslr_offset_restore_syscore_ops = {
 	.resume = store_kaslr_offset,
+};
+
+static struct syscore kaslr_offset_restore_syscore_ops_syscore = {
+	.ops = &kaslr_offset_restore_syscore_ops,
 };
 #endif /* CONFIG_HIBERNATION */
 
@@ -157,9 +161,9 @@ static int cpu_vendor_hooks_driver_probe(struct platform_device *pdev)
 	if (!debug_symbol_available())
 		return -EPROBE_DEFER;
 
-	store_kaslr_offset();
+	store_kaslr_offset(NULL);
 #ifdef CONFIG_HIBERNATION
-	register_syscore_ops(&kaslr_offset_restore_syscore_ops);
+	register_syscore(&kaslr_offset_restore_syscore_ops_syscore);
 #endif
 
 	ret = register_trace_android_vh_ipi_stop(trace_ipi_stop, NULL);

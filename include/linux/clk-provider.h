@@ -45,6 +45,7 @@
 #define CLK_IS_CRITICAL		BIT(11)
 #define CLK_OPS_PARENT_ENABLE	BIT(12)
 #define CLK_DUTY_CYCLE_PARENT	BIT(13)
+#define CLK_DONT_HOLD_STATE	BIT(14) /* Do not hold the boot state until sync_state */
 
 struct clk;
 struct clk_hw;
@@ -1439,6 +1440,8 @@ struct clk_hw *devm_clk_hw_register_composite_pdata(struct device *dev,
 		struct clk_hw *gate_hw, const struct clk_ops *gate_ops,
 		unsigned long flags);
 void clk_hw_unregister_composite(struct clk_hw *hw);
+
+void clk_sync_state(struct device *dev);
 
 struct clk *clk_register(struct device *dev, struct clk_hw *hw);
 struct clk *devm_clk_register(struct device *dev, struct clk_hw *hw);

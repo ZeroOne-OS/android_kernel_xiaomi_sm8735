@@ -421,7 +421,7 @@ static const struct irq_domain_ops msi_domain_ops = {
 
 static int msm_msi_alloc_domains(struct msm_msi *msi)
 {
-	msi->inner_domain = irq_domain_add_linear(NULL, msi->nr_virqs,
+	msi->inner_domain = irq_domain_create_linear(of_fwnode_handle(NULL), msi->nr_virqs,
 						  &msi_domain_ops, msi);
 	if (!msi->inner_domain) {
 		dev_err(msi->dev, "MSI: failed to create IRQ domain\n");
@@ -429,7 +429,7 @@ static int msm_msi_alloc_domains(struct msm_msi *msi)
 	}
 
 	msi->msi_domain = pci_msi_create_irq_domain(
-					of_node_to_fwnode(msi->of_node),
+					of_fwnode_handle(msi->of_node),
 					&msm_msi_domain_info,
 					msi->inner_domain);
 	if (!msi->msi_domain) {

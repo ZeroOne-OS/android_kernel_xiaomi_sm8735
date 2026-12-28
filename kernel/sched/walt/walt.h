@@ -10,7 +10,6 @@
 #include <linux/pm_qos.h>
 #include <linux/sched/cputime.h>
 #include "kernel/sched/sched.h"
-#include "fs/proc/internal.h"
 #include <linux/sched/walt.h>
 #include <linux/jump_label.h>
 
@@ -2106,5 +2105,21 @@ static inline void update_instruction_data(enum trace_type type)
 static inline void get_entry_instr(enum trace_type type) {}
 static inline void update_instruction_data(enum trace_type type) {}
 #endif
+
+/* stop_one_cpu_nowait() warns about an offline cpu and returns nothing: check first */
+static inline bool walt_stop_one_cpu_nowait(unsigned int cpu, cpu_stop_fn_t fn, void *arg,
+				     struct cpu_stop_work *work)
+{
+	bool queued = false;
+
+	preempt_disable();
+	if (cpu_active(cpu)) {
+		stop_one_cpu_nowait(cpu, fn, arg, work);
+		queued = true;
+	}
+	preempt_enable();
+
+	return queued;
+}
 
 #endif /* _WALT_H */

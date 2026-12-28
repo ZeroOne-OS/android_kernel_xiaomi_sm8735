@@ -184,11 +184,8 @@ struct walt_task_struct {
 	bool				has_adaptive_features;
 };
 
-#define wts_to_ts(wts) ({ \
-		void *__mptr = (void *)(wts); \
-		(u64 *)wts == &vendor_data_pad[0] ? &init_task :\
-		((struct task_struct *)(__mptr - \
-			sizeof(struct task_struct))); })
+#define wts_to_ts(wts) \
+	container_of((u64 (*)[ANDROID_TASK_VENDOR_WORDS])(wts), struct task_struct, android_vendor_data1)
 
 static inline bool sched_get_wake_up_idle(struct task_struct *p)
 {

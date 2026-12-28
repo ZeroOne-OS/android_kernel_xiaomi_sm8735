@@ -1671,7 +1671,8 @@ struct task_struct {
 	struct callback_head		mce_kill_me;
 	int				mce_count;
 #endif
-	ANDROID_VENDOR_DATA_ARRAY(1, 6);
+	/* This tree has no KMI to keep: room for the whole WALT task state */
+	ANDROID_VENDOR_DATA_ARRAY(1, ANDROID_TASK_VENDOR_WORDS);
 	ANDROID_OEM_DATA_ARRAY(1, 6);
 
 #ifdef CONFIG_KRETPROBES

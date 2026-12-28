@@ -119,7 +119,9 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
 		if (rq->nr_running == 1)
 			break;
 
-		next = pick_task(rq);
+		next = pick_task(rq, rf);
+		if (next == RETRY_TASK)
+			continue;
 
 		if (walt_is_idle_task(next))
 			break;
@@ -146,6 +148,14 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
 		 */
 		rq_unlock(rq, rf);
 		raw_spin_lock(&next->pi_lock);
+
+		/*
+		 * Find a suitable destination for @next. The fallback may change
+		 * the affinity, which takes the rq lock: like
+		 * __balance_push_cpu_stop(), call it with only pi_lock held.
+		 */
+		dest_cpu = select_fallback_rq(dead_rq->cpu, next);
+
 		raw_spin_rq_lock(rq);
 		rq_repin_lock(rq, rf);
 
@@ -158,9 +168,6 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
 			raw_spin_unlock(&next->pi_lock);
 			continue;
 		}
-
-		/* Find suitable destination for @next */
-		dest_cpu = select_fallback_rq(dead_rq->cpu, next);
 
 		if (cpu_of(rq) != dest_cpu && !is_migration_disabled(next)) {
 			/* only perform a required migration */
@@ -187,8 +194,6 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
 	rq->stop = stop;
 }
 
-void __balance_callbacks(struct rq *rq);
-
 static int drain_rq_cpu_stop(void *data)
 {
 	struct rq *rq = this_rq();
@@ -210,7 +215,7 @@ static int drain_rq_cpu_stop(void *data)
 	 * the default (0 or balance_push_callback);
 	 */
 	wrq->enqueue_counter = 0;
-	__balance_callbacks(rq);
+	__balance_callbacks(rq, NULL);
 	if (wrq->enqueue_counter)
 		WALT_BUG(WALT_BUG_WALT, NULL, "cpu: %d task was re-enqueued", cpu_of(rq));
 

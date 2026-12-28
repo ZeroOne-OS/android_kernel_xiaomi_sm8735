@@ -376,7 +376,7 @@ static int pdc_suspend_notifier(struct notifier_block *nb,
 	return NOTIFY_OK;
 }
 
-static void pdc_resume(void)
+static void pdc_resume(void *data)
 {
 	int i;
 	u32 config;
@@ -413,19 +413,23 @@ static struct notifier_block pdc_notifier_block = {
 	.notifier_call = pdc_suspend_notifier,
 };
 
-static struct syscore_ops pdc_syscore_ops = {
+static const struct syscore_ops pdc_syscore_ops = {
 	.resume = pdc_resume,
+};
+
+static struct syscore pdc_syscore_ops_syscore = {
+	.ops = &pdc_syscore_ops,
 };
 
 static int pdc_init_save_restore_config(void)
 {
 	u32 ret;
 
-	register_syscore_ops(&pdc_syscore_ops);
+	register_syscore(&pdc_syscore_ops_syscore);
 
 	ret = register_pm_notifier(&pdc_notifier_block);
 	if (ret)
-		unregister_syscore_ops(&pdc_syscore_ops);
+		unregister_syscore(&pdc_syscore_ops_syscore);
 
 	return ret;
 }

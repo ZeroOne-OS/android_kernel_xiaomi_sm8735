@@ -493,14 +493,14 @@ static int qcom_msi_alloc_domains(struct qcom_msi *msi)
 {
 	PCIE_DBG(msi, "entry\n");
 
-	msi->inner_domain = irq_domain_add_linear(NULL, msi->nr_virqs,
+	msi->inner_domain = irq_domain_create_linear(of_fwnode_handle(NULL), msi->nr_virqs,
 						&msi_domain_ops, msi);
 	if (!msi->inner_domain) {
 		PCIE_ERR(msi, "failed to create IRQ inner domain, exit ret %d\n", -ENOMEM);
 		return -ENOMEM;
 	}
 
-	msi->msi_domain = pci_msi_create_irq_domain(of_node_to_fwnode(msi->dev->of_node),
+	msi->msi_domain = pci_msi_create_irq_domain(of_fwnode_handle(msi->dev->of_node),
 					&qcom_msi_domain_info, msi->inner_domain);
 	if (!msi->msi_domain) {
 		PCIE_ERR(msi, "failed to create MSI domain, exit ret %d\n", -ENOMEM);
