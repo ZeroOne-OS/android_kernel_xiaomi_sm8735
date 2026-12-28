@@ -20,6 +20,7 @@
 #include <linux/string.h>
 #include <linux/of.h>
 #include <linux/suspend.h>
+#include <trace/hooks/thermal.h>
 
 #define CREATE_TRACE_POINTS
 #include "thermal_trace.h"
@@ -1363,8 +1364,13 @@ static void thermal_zone_init_complete(struct thermal_zone_device *tz)
 	 * new thermal zone needs to be marked as suspended because
 	 * thermal_pm_notify() has run already.
 	 */
-	if (thermal_pm_suspended)
-		tz->state |= TZ_STATE_FLAG_SUSPENDED;
+	if (thermal_pm_suspended) {
+		int irq_wakeable = 0;
+
+		trace_android_vh_thermal_pm_notify_suspend(tz, &irq_wakeable);
+		if (!irq_wakeable)
+			tz->state |= TZ_STATE_FLAG_SUSPENDED;
+	}
 
 	__thermal_zone_device_update(tz, THERMAL_EVENT_UNSPECIFIED);
 }
@@ -1742,8 +1748,14 @@ static void __thermal_pm_prepare(void)
 
 	thermal_pm_suspended = true;
 
-	list_for_each_entry(tz, &thermal_tz_list, node)
-		thermal_zone_pm_prepare(tz);
+	list_for_each_entry(tz, &thermal_tz_list, node) {
+		int irq_wakeable = 0;
+
+		/* Zones that wake the system up stay active during suspend */
+		trace_android_vh_thermal_pm_notify_suspend(tz, &irq_wakeable);
+		if (!irq_wakeable)
+			thermal_zone_pm_prepare(tz);
+	}
 }
 
 void thermal_pm_prepare(void)
@@ -1762,6 +1774,10 @@ void thermal_pm_prepare(void)
 static void thermal_zone_pm_complete(struct thermal_zone_device *tz)
 {
 	guard(thermal_zone)(tz);
+
+	/* Left active by thermal_pm_prepare() */
+	if (!(tz->state & TZ_STATE_FLAG_SUSPENDED))
+		return;
 
 	reinit_completion(&tz->resume);
 	tz->state |= TZ_STATE_FLAG_RESUMING;

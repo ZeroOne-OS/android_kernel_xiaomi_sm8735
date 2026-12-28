@@ -5567,6 +5567,11 @@ static u32 ufs_qcom_freq_to_gear_speed(struct ufs_hba *hba, unsigned long freq)
  * The variant operations configure the necessary controller and PHY
  * handshake during initialization.
  */
+static void ufs_qcom_config_scsi_dev(struct scsi_device *sdev)
+{
+	sdev->broken_fua = 1;
+}
+
 static const struct ufs_hba_variant_ops ufs_hba_qcom_vops = {
 	.name                   = "qcom",
 	.init                   = ufs_qcom_init,
@@ -5593,6 +5598,7 @@ static const struct ufs_hba_variant_ops ufs_hba_qcom_vops = {
 	.get_outstanding_cqs	= ufs_qcom_get_outstanding_cqs,
 	.config_esi		= ufs_qcom_config_esi,
 	.freq_to_gear_speed	= ufs_qcom_freq_to_gear_speed,
+	.config_scsi_dev	= ufs_qcom_config_scsi_dev,
 };
 
 /**
