@@ -247,7 +247,7 @@ static int monitor_main_thread_body(void *data)
 					bm_boot_events[bm_event_counts].name,
 					sizeof(bm_boot_events[bm_event_counts]
 						       .name));
-				strncpy(prof_node, booterror,
+				strscpy(prof_node, booterror,
 					sizeof(booterror));
 				//bm_sendnlmsg(booterror);
 				if (!get_bm_devices()) {
@@ -260,7 +260,7 @@ static int monitor_main_thread_body(void *data)
 				return 0;
 			}
 		}
-		strncpy(prof_node, BOOT_OK, sizeof(BOOT_OK));
+		strscpy(prof_node, BOOT_OK, sizeof(BOOT_OK));
 		exit_boot_monitor(cxt);
 		MTN_PRINT_END();
 		return 0;
@@ -283,7 +283,7 @@ static ssize_t boot_monitor_write(struct file *filp, const char *ubuf,
 
 	buf[copy_size] = 0;
 	memset(prof_node, 0, sizeof(prof_node));
-	strncpy(prof_node, buf, sizeof(buf));
+	strscpy(prof_node, buf, sizeof(buf));
 
 	return cnt;
 }

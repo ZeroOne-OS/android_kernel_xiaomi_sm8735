@@ -722,7 +722,7 @@ static struct attribute *battery_dbg_attrs[] = {
 	NULL,
 };
 
-static struct bin_attribute *battery_dbg_bin_attrs[] = {
+static const struct bin_attribute *const battery_dbg_bin_attrs[] = {
 	&qbg_blob,
 	NULL,
 };

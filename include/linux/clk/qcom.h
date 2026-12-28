@@ -64,6 +64,10 @@ qcom_clk_ref_probe(struct platform_device *pdev,
 
 #endif
 
+#include <linux/clk.h>
+#include <linux/regulator/consumer.h>
+#include <soc/qcom/crm.h>
+
 /* Flags of the Qualcomm branch clocks for clk_set_flags() users */
 enum branch_mem_flags {
 	CLKFLAG_RETAIN_PERIPH,

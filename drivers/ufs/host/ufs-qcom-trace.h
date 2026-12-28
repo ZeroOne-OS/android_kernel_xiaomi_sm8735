@@ -9,6 +9,7 @@
 #if !defined(_TRACE_UFS_QCOM_H) || defined(TRACE_HEADER_MULTI_READ)
 #define _TRACE_UFS_QCOM_H
 
+#include "drivers/ufs/core/ufs_trace_types.h"
 #include <linux/tracepoint.h>
 
 #define str_opcode(opcode)						\
@@ -44,7 +45,6 @@
 #define UFS_CMD_TRACE_STRINGS	\
 	EM(UFS_CMD_SEND,    "send_req")         \
 	EM(UFS_CMD_COMP,    "complete_rsp")         \
-	EM(UFS_DEV_COMP,    "dev_complete")         \
 	EM(UFS_QUERY_SEND,  "query_send")           \
 	EM(UFS_QUERY_COMP,  "query_complete")       \
 	EM(UFS_QUERY_ERR,   "query_complete_err")       \
@@ -132,9 +132,9 @@ TRACE_EVENT(ufs_qcom_command,
 	),
 
 	TP_printk(
-		"%s: %s: tag: %d, DB: 0x%x, size: %d, opcode: 0x%x (%s)",
+		"%s: cmd_t %d: tag: %d, DB: 0x%x, size: %d, opcode: 0x%x (%s)",
 		__get_str(dev_name),
-		__print_symbolic(__entry->cmd_t, UFS_CMD_TRACE_STRINGS),
+		__entry->cmd_t,
 		__entry->tag,
 		__entry->doorbell,
 		__entry->size,
@@ -168,9 +168,9 @@ TRACE_EVENT(ufs_qcom_uic,
 	),
 
 	TP_printk(
-		"%s: %s: cmd: 0x%x, arg1: 0x%x, arg2: 0x%x, arg3: 0x%x",
+		"%s: cmd_t %d: cmd: 0x%x, arg1: 0x%x, arg2: 0x%x, arg3: 0x%x",
 		 __get_str(dev_name),
-		 __print_symbolic(__entry->cmd_t, UFS_CMD_TRACE_STRINGS),
+		 __entry->cmd_t,
 		__entry->cmd,
 		__entry->arg1,
 		__entry->arg2,

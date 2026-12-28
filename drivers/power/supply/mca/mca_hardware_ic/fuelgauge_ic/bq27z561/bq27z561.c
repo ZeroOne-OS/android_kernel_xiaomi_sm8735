@@ -14,6 +14,7 @@
  * GNU General Public License for more details.
  */
 
+#include <linux/devm_gpio_compat.h>
 #include <linux/device.h>
 #include <linux/init.h>
 #include <linux/of.h>

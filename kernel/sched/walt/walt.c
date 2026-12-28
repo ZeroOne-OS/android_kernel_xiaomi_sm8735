@@ -6112,6 +6112,8 @@ static int walt_module_init(void)
 {
 	/* compile time checks for vendor data size */
 	WALT_VENDOR_DATA_SIZE_TEST(struct walt_task_group, struct task_group);
+	BUILD_BUG_ON(sizeof(struct walt_task_struct) >
+		     sizeof_field(struct task_struct, android_vendor_data1));
 
 	register_trace_android_vh_update_topology_flags_workfn(
 			android_vh_update_topology_flags_workfn, NULL);

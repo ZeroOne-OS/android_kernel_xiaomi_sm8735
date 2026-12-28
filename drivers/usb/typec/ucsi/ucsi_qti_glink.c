@@ -6,6 +6,7 @@
 #define pr_fmt(fmt)	"UCSI: %s: " fmt, __func__
 
 #include <clocksource/arm_arch_timer.h>
+#include <linux/unaligned.h>
 #include <linux/debugfs.h>
 #include <linux/device.h>
 #include <linux/ipc_logging.h>
@@ -453,12 +454,28 @@ static int ucsi_qti_async_control(struct ucsi *ucsi, u64 command)
 }
 
 
-static int ucsi_qti_sync_control(struct ucsi *ucsi, u64 command)
+static int ucsi_qti_sync_control(struct ucsi *ucsi, u64 command, u32 *cci,
+				 void *data, size_t size, void *msg_out,
+				 size_t msg_out_size)
 {
 	struct ucsi_dev *udev = ucsi_get_drvdata(ucsi);
+	int ret;
 
-	return ucsi_qti_glink_write(udev, UCSI_CONTROL, &command,
+	/* The PMIC firmware has no MESSAGE_OUT */
+	if (msg_out && msg_out_size)
+		return -EOPNOTSUPP;
+
+	ret = ucsi_qti_glink_write(udev, UCSI_CONTROL, &command,
 				sizeof(command), true);
+	if (ret)
+		return ret;
+
+	if (cci)
+		ret = ucsi->ops->read_cci(ucsi, cci);
+	if (!ret && cci && data && UCSI_CCI_LENGTH(*cci))
+		ret = ucsi->ops->read_message_in(ucsi, data, size);
+
+	return ret;
 }
 
 static void ucsi_qti_clean_notification(struct ucsi_dev *udev)
@@ -497,14 +514,15 @@ static void ucsi_qti_notify_work(struct work_struct *work)
 static void ucsi_qti_notify(struct ucsi_dev *udev, unsigned int offset,
 			    const void *val, size_t len)
 {
-	const struct ucsi_connector_status *status = val;
+	u16 flags;
 	struct constat_info_entry *entry;
 	bool cmd_requested;
 
-	/* 6.12 reads the larger UCSI 2.x status; only flags is needed */
-	if (offset != UCSI_MESSAGE_IN ||
-	    len < offsetofend(struct ucsi_connector_status, flags))
+	/* GET_CONNECTOR_STATUS: 16 bits of changes, then 16 bits of state */
+	if (offset != UCSI_MESSAGE_IN || len < 2 * sizeof(u16))
 		return;
+
+	flags = get_unaligned_le16(val + sizeof(u16));
 
 	mutex_lock(&udev->notify_lock);
 	cmd_requested = test_and_clear_bit(CONN_STAT_REQD,
@@ -518,7 +536,8 @@ static void ucsi_qti_notify(struct ucsi_dev *udev, unsigned int offset,
 		return;
 
 	INIT_LIST_HEAD(&entry->node);
-	switch (UCSI_CONSTAT_PARTNER_TYPE(status->flags)) {
+	/* Partner type, bits 29 to 31 of the status */
+	switch (flags >> 13) {
 	case UCSI_CONSTAT_PARTNER_TYPE_AUDIO:
 		entry->constat_info.acc = TYPEC_ACCESSORY_AUDIO;
 		break;

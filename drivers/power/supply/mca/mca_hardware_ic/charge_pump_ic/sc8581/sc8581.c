@@ -22,6 +22,7 @@
 #include "inc/sc8581.h"
 #include <mca/common/mca_log.h>
 #include <mca/common/mca_event.h>
+#include <linux/devm_gpio_compat.h>
 #include <linux/version.h>
 #include <mca/common/mca_parse_dts.h>
 #include <mca/common/mca_sysfs.h>

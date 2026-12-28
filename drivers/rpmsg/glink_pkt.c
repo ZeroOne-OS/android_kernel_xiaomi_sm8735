@@ -771,7 +771,7 @@ static int glink_pkt_zerocopy_done(struct glink_pkt_device *gpdev,
 	spin_unlock_irqrestore(&gpdev->queue_lock, flags);
 
 	if (cb && cb->address == address)
-		zap_vma_ptes(vma, address, cb->length);
+		zap_special_vma_range(vma, address, cb->length);
 	mmap_read_unlock(current->mm);
 	if (!skb)
 		return -EINVAL;
@@ -915,7 +915,7 @@ static int glink_pkt_zerocopy_receive(struct glink_pkt_device *gpdev,
 		rc = -EINVAL;
 		goto free_trailing;
 	}
-	zap_vma_ptes(vma, address, total_bytes_to_map);
+	zap_special_vma_range(vma, address, total_bytes_to_map);
 
 	pages_to_map = total_bytes_to_map / PAGE_SIZE;
 
@@ -968,7 +968,7 @@ static int glink_pkt_zerocopy_receive(struct glink_pkt_device *gpdev,
 	return 0;
 
 zap_pages:
-	zap_vma_ptes(vma, zc->address, total_bytes_to_map);
+	zap_special_vma_range(vma, zc->address, total_bytes_to_map);
 free_trailing:
 	if (trailing_page)
 		free_page(trailing_page);

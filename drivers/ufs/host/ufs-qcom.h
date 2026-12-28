@@ -495,7 +495,27 @@ struct ufs_qcom_dev_params {
 	u32 desired_working_mode;
 };
 
+/* MCQ register regions of the device tree; the core no longer keeps them */
+enum ufshcd_res {
+	RES_UFS,
+	RES_MCQ,
+	RES_MCQ_SQD,
+	RES_MCQ_SQIS,
+	RES_MCQ_CQD,
+	RES_MCQ_CQIS,
+	RES_MCQ_VS,
+	RES_MAX,
+};
+
+struct ufshcd_res_info {
+	const char *name;
+	struct resource *resource;
+	void __iomem *base;
+};
+
 struct ufs_qcom_host {
+	struct ufshcd_res_info res[RES_MAX];
+
 	/*
 	 * Set this capability if host controller supports shared ICE.
 	 */

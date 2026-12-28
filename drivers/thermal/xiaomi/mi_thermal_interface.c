@@ -1264,7 +1264,7 @@ static void create_thermal_message_node(void)
 	struct subsys_private *cp = NULL;
 	struct kobject *kobj_tmp = NULL;
 
-	sysfs_sd = kernel_kobj->sd->parent;
+	sysfs_sd = rcu_access_pointer(kernel_kobj->sd->__parent);
 	if (!sysfs_sd) {
 		printk(KERN_ERR "%s: sysfs_sd is NULL\n", __func__);
 	} else {
@@ -1319,7 +1319,7 @@ static void create_mi_powersave_node(void)
 	struct subsys_private *cp = NULL;
 	struct kobject *kobj_tmp = NULL;
 
-	sysfs_sd = kernel_kobj->sd->parent;
+	sysfs_sd = rcu_access_pointer(kernel_kobj->sd->__parent);
 	if (!sysfs_sd) {
 		printk(KERN_ERR "%s: sysfs_sd is NULL\n", __func__);
 	} else {

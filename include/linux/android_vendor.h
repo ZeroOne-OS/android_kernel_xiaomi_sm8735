@@ -27,7 +27,7 @@
  *   the specified size
  */
 #ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-#define ANDROID_TASK_VENDOR_WORDS	160
+#define ANDROID_TASK_VENDOR_WORDS	64
 #define ANDROID_VENDOR_DATA(n)		u64 android_vendor_data##n
 #define ANDROID_VENDOR_DATA_ARRAY(n, s)	u64 android_vendor_data##n[s]
 

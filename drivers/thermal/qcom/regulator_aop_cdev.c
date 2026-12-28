@@ -174,7 +174,7 @@ static int reg_dev_probe(struct platform_device *pdev)
 	}
 	reg_dev->cur_state = 0;
 	reg_dev->cdev = thermal_of_cooling_device_register(
-				pdev->dev.of_node,
+				pdev->dev.of_node, 0,
 				(char *)reg_dev->resource_name,
 				reg_dev, &reg_dev_ops);
 	if (IS_ERR(reg_dev->cdev))

@@ -246,7 +246,7 @@ static struct thermal_cooling_device_ops qmi_device_ops = {
 static int qmi_register_cooling_device(struct qmi_cooling_device *qmi_cdev)
 {
 	qmi_cdev->cdev = thermal_of_cooling_device_register(
-					qmi_cdev->np,
+					qmi_cdev->np, 0,
 					qmi_cdev->cdev_name,
 					qmi_cdev,
 					&qmi_device_ops);

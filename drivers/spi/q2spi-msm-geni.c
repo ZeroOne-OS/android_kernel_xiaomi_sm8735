@@ -3,6 +3,7 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
+#include <linux/devm_gpio_compat.h>
 #include <linux/device.h>
 #include <linux/delay.h>
 #include <linux/dmaengine.h>

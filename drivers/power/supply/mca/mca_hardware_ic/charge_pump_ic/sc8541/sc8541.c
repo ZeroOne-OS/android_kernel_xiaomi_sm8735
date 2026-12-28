@@ -1,3 +1,4 @@
+#include <linux/devm_gpio_compat.h>
 #include <linux/module.h>
 #include <linux/i2c.h>
 #include <linux/gpio.h>

@@ -378,11 +378,11 @@ int write_blackbox_header(struct bootmonitor_context *cxt, char *buffer,
 	error_type_header.boot_index = black_box_log_table_header.boot_index;
 	error_type_header.current_error = error_init_type_table[event_count];
 	error_type_header.status = false;
-	strncpy(error_type_header.stage, CURRENT_BOOT_STAGE_INIT,
-		sizeof(error_type_header.stage) - 1);
+	strscpy(error_type_header.stage, CURRENT_BOOT_STAGE_INIT,
+		sizeof(error_type_header.stage));
 	error_type_header.stage[sizeof(error_type_header.stage) - 1] = '\0';
-	strncpy(error_type_header.error_record, CURRENT_BOOT_INIT,
-		sizeof(error_type_header.error_record) - 1);
+	strscpy(error_type_header.error_record, CURRENT_BOOT_INIT,
+		sizeof(error_type_header.error_record));
 	error_type_header
 		.error_record[sizeof(error_type_header.error_record) - 1] =
 		'\0';
@@ -408,8 +408,8 @@ int write_blackbox_header(struct bootmonitor_context *cxt, char *buffer,
 	error_header.current_error += 1;
 	error_header.boot_index = black_box_log_table_header.boot_index;
 	error_header.error_current = true;
-	strncpy(error_header.error_record, bm_boot_events[bm_event_counts].name,
-		sizeof(error_header.error_record) - 1);
+	strscpy(error_header.error_record, bm_boot_events[bm_event_counts].name,
+		sizeof(error_header.error_record));
 	error_header.error_record[sizeof(error_header.error_record) - 1] = '\0';
 	//printerrorheader();
 	err = partition_bm_write(

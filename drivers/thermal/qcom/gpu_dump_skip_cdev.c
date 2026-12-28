@@ -110,7 +110,7 @@ static int gpu_dump_skip_probe(struct platform_device *pdev)
 		return -ENOENT;
 
 	gpu_dump_skip_cdev->gup_dump_skip_state = GPU_DUMP_SKIP_MAX_LVL + 1;
-	gpu_dump_skip_cdev->cdev = devm_thermal_of_cooling_device_register(&pdev->dev,
+	gpu_dump_skip_cdev->cdev = devm_thermal_of_child_cooling_device_register(&pdev->dev,
 				gpu_dump_np, cdev_name, gpu_dump_skip_cdev,
 				&gpu_dump_skip_ops);
 	if (IS_ERR(gpu_dump_skip_cdev->cdev)) {
