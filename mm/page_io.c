@@ -26,6 +26,11 @@
 #include <linux/delayacct.h>
 #include <linux/zswap.h>
 #include <linux/swap_ops.h>
+#include <linux/cpumask.h>
+#include <linux/kfifo.h>
+#include <linux/kthread.h>
+#include <linux/sched/topology.h>
+#include <linux/slab.h>
 #include "swap.h"
 #include "swap_table.h"
 
@@ -198,6 +203,167 @@ static void swap_zeromap_folio_clear(struct folio *folio)
 }
 
 /*
+ * kcompressd: compress the anon folios kswapd swaps out in a thread of its own,
+ * so reclaim can go on while zram (or zswap) is busy.
+ *
+ * Kcompressd-Unofficial by Masahito Suzuki, forked from Kcompressd by
+ * Qun-Wei Lin (MediaTek). A queued folio stays locked, in the swap cache and
+ * referenced until kcompressd has written it.
+ */
+int vm_kcompressd = 24;
+
+struct kcompressd_node {
+	wait_queue_head_t wait;
+	struct task_struct *task;
+	spinlock_t lock;	/* protects @fifo, kswapd takes from it as well */
+	DECLARE_KFIFO(fifo, struct folio *, KCOMPRESS_FIFO_SIZE);
+};
+
+static struct kcompressd_node *kcompressd_nodes[MAX_NUMNODES];
+
+/* The second half of swap_writeout(), for a locked folio with a reference */
+static void kcompressd_swapout(struct folio *folio)
+{
+	struct swap_io_ctx ctx = {};
+	bool writeback;
+
+	if (zswap_store(folio)) {
+		count_mthp_stat(folio_order(folio), MTHP_STAT_ZSWPOUT);
+		folio_unlock(folio);
+		goto put;
+	}
+
+	rcu_read_lock();
+	writeback = mem_cgroup_zswap_writeback_enabled(folio_memcg(folio));
+	rcu_read_unlock();
+	if (!writeback) {
+		/* Stays dirty in the swap cache for a later pass */
+		folio_mark_dirty(folio);
+		folio_unlock(folio);
+		goto put;
+	}
+
+	__swap_writepage(&ctx, folio);	/* unlocks the folio */
+	if (ctx.sio)
+		swap_write_submit(&ctx);
+put:
+	folio_put(folio);
+}
+
+/* Returns true if the folio was handed over to kcompressd */
+static bool kcompressd_store(struct folio *folio)
+{
+	unsigned int limit = READ_ONCE(vm_kcompressd);
+	struct folio *oldest = NULL;
+	struct kcompressd_node *kc;
+
+	/* Only kswapd is in a hurry, direct reclaim needs the memory now */
+	if (!limit || !current_is_kswapd())
+		return false;
+
+	kc = READ_ONCE(kcompressd_nodes[numa_node_id()]);
+	if (unlikely(!kc) || kc->task == current)
+		return false;
+
+	if (!folio_test_anon(folio))
+		return false;
+
+	/* Pointless for devices which do the work after submission */
+	if (zswap_never_enabled() &&
+	    !data_race(__swap_entry_to_info(folio->swap)->flags & SWP_SYNCHRONOUS_IO))
+		return false;
+
+	folio_get(folio);
+
+	/* When the queue is full, kswapd does the oldest one itself */
+	spin_lock(&kc->lock);
+	if (kfifo_len(&kc->fifo) >= limit && !kfifo_get(&kc->fifo, &oldest))
+		oldest = NULL;
+	kfifo_put(&kc->fifo, folio);
+	spin_unlock(&kc->lock);
+
+	wake_up_interruptible(&kc->wait);
+
+	if (oldest)
+		kcompressd_swapout(oldest);
+
+	return true;
+}
+
+static int kcompressd(void *p)
+{
+	struct kcompressd_node *kc = p;
+	struct folio *folio;
+	cpumask_t allowed = CPU_MASK_NONE;
+	int cpu;
+
+	current->flags |= PF_MEMALLOC | PF_KSWAPD;
+
+	/* Keep background compression off the prime core of asymmetric SoCs */
+	for_each_possible_cpu(cpu) {
+		if (arch_scale_cpu_capacity(cpu) < SCHED_CAPACITY_SCALE)
+			cpumask_set_cpu(cpu, &allowed);
+	}
+	if (!cpumask_empty(&allowed))
+		set_cpus_allowed_ptr(current, &allowed);
+
+	while (!kthread_should_stop()) {
+		wait_event_interruptible(kc->wait, !kfifo_is_empty(&kc->fifo) ||
+					 kthread_should_stop());
+
+		while (kfifo_out_spinlocked(&kc->fifo, &folio, 1, &kc->lock))
+			kcompressd_swapout(folio);
+	}
+
+	current->flags &= ~(PF_MEMALLOC | PF_KSWAPD);
+	return 0;
+}
+
+/* Called with the kswapd lock of the node held */
+void kcompressd_run(int nid)
+{
+	struct kcompressd_node *kc;
+	struct task_struct *task;
+
+	if (kcompressd_nodes[nid])
+		return;
+
+	kc = kzalloc_node(sizeof(*kc), GFP_KERNEL, nid);
+	if (!kc)
+		return;
+
+	init_waitqueue_head(&kc->wait);
+	spin_lock_init(&kc->lock);
+	INIT_KFIFO(kc->fifo);
+
+	task = kthread_create_on_node(kcompressd, kc, nid, "kcompressd%d", nid);
+	if (IS_ERR(task)) {
+		pr_err("Failed to start kcompressd on node %d, ret=%pe\n", nid, task);
+		kfree(kc);
+		return;
+	}
+	kc->task = task;
+	WRITE_ONCE(kcompressd_nodes[nid], kc);
+	wake_up_process(task);
+}
+
+/*
+ * Called with the kswapd lock of the node held, after its kswapd is gone. Only
+ * a kswapd of another node could still use the queue: let its folios go first.
+ */
+void kcompressd_stop(int nid)
+{
+	struct kcompressd_node *kc = kcompressd_nodes[nid];
+
+	if (!kc)
+		return;
+
+	WRITE_ONCE(kcompressd_nodes[nid], NULL);
+	kthread_stop(kc->task);
+	/* kc itself is kept: hot-unplugging a node is rare, a use after free is not worth it */
+}
+
+/*
  * We may have stale swap cache pages in memory: notice
  * them here and get rid of the unnecessary final write.
  */
@@ -234,6 +400,10 @@ int swap_writeout(struct swap_io_ctx *ctx, struct folio *folio)
 	 * swap entries.
 	 */
 	swap_zeromap_folio_clear(folio);
+
+	/* Compression can take a while: let kswapd go on if possible */
+	if (kcompressd_store(folio))
+		return 0;
 
 	if (zswap_store(folio)) {
 		count_mthp_stat(folio_order(folio), MTHP_STAT_ZSWPOUT);

@@ -2564,6 +2564,9 @@ repeat:
 		gfp_t huge_gfp;
 
 		huge_gfp = vma_thp_gfp_mask(vma);
+		if (vma && (vma->vm_flags & VM_HUGEPAGE))
+			huge_gfp |= __GFP_DIRECT_RECLAIM | __GFP_KSWAPD_RECLAIM |
+				    __GFP_NORETRY;
 		huge_gfp = thp_shmem_limit_gfp_mask(huge_gfp, gfp);
 		folio = shmem_alloc_and_add_folio(vmf, huge_gfp,
 				inode, index, fault_mm, orders);

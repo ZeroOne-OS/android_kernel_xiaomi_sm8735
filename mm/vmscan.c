@@ -7728,6 +7728,7 @@ void __meminit kswapd_run(int nid)
 			BUG_ON(system_state < SYSTEM_RUNNING);
 			pgdat->kswapd = NULL;
 		} else {
+			kcompressd_run(nid);
 			wake_up_process(pgdat->kswapd);
 		}
 	}
@@ -7748,11 +7749,27 @@ void __meminit kswapd_stop(int nid)
 	if (kswapd) {
 		kthread_stop(kswapd);
 		pgdat->kswapd = NULL;
+		kcompressd_stop(nid);
 	}
 	pgdat_kswapd_unlock(pgdat);
 }
 
+#ifdef CONFIG_SWAP
+static const int kcompress_fifo_size = KCOMPRESS_FIFO_SIZE;
+#endif
+
 static const struct ctl_table vmscan_sysctl_table[] = {
+#ifdef CONFIG_SWAP
+	{
+		.procname	= "kcompressd",
+		.data		= &vm_kcompressd,
+		.maxlen		= sizeof(int),
+		.mode		= 0644,
+		.proc_handler	= proc_dointvec_minmax,
+		.extra1		= SYSCTL_ZERO,
+		.extra2		= (void *)&kcompress_fifo_size,
+	},
+#endif
 	{
 		.procname	= "swappiness",
 		.data		= &vm_swappiness,

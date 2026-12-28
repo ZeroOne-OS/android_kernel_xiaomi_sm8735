@@ -260,6 +260,11 @@ void swap_write_submit(struct swap_io_ctx *ctx);
 int swap_writeout(struct swap_io_ctx *ctx, struct folio *folio);
 void __swap_writepage(struct swap_io_ctx *ctx, struct folio *folio);
 
+#define KCOMPRESS_FIFO_SIZE 256
+extern int vm_kcompressd;
+void kcompressd_run(int nid);
+void kcompressd_stop(int nid);
+
 /* linux/mm/swap_state.c */
 extern struct address_space swap_space __read_mostly;
 static inline struct address_space *swap_address_space(swp_entry_t entry)
@@ -427,6 +432,14 @@ static inline void swap_update_readahead(struct folio *folio,
 static inline int swap_writeout(struct swap_io_ctx *ctx, struct folio *folio)
 {
 	return 0;
+}
+
+static inline void kcompressd_run(int nid)
+{
+}
+
+static inline void kcompressd_stop(int nid)
+{
 }
 
 static inline int swap_retry_table_alloc(swp_entry_t entry, gfp_t gfp)
