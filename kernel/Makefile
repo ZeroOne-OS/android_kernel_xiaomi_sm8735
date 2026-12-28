@@ -207,3 +207,7 @@ $(obj)/kheaders.md5: $(obj)/kheaders-srclist FORCE
 	$(call filechk,kheaders_md5sum)
 
 clean-files := kheaders.md5 kheaders-srclist kheaders-objlist
+
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)
+obj-$(CONFIG_MSM_SYSSTATS) += msm_sysstats.o

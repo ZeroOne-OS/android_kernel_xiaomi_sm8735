@@ -86,3 +86,6 @@ obj-$(CONFIG_BCM74110_MAILBOX)	+= bcm74110-mailbox.o
 obj-$(CONFIG_RISCV_SBI_MPXY_MBOX)	+= riscv-sbi-mpxy-mbox.o
 
 obj-$(CONFIG_AXIADO_MAILBOX)	+= axiado-mailbox.o
+# Qualcomm (kernel.lnx.6.12 soc-repo)
+ccflags-y += -I$(src)
+obj-$(CONFIG_MSM_QMP) += msm_qmp.o

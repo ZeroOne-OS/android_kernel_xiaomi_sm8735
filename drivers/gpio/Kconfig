@@ -2123,6 +2123,13 @@ config GPIO_SHARED_PROXY
 	  This enables the GPIO shared proxy driver - an abstraction layer
 	  for GPIO pins that are shared by multiple devices.
 
+config MI_T1_CHIP
+	tristate "Mi T1 chip"
+	depends on QCOM_RPROC_COMMON || (QCOM_RPROC_COMMON=n && COMPILE_TEST)
+	default n
+	help
+	This adds support for Mi T1 chip.
+
 endmenu
 
 menu "GPIO Debugging utilities"

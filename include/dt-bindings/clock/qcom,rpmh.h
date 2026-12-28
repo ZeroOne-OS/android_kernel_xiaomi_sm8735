@@ -36,4 +36,10 @@
 #define RPMH_LN_BB_CLK4				27
 #define RPMH_LN_BB_CLK4_A			28
 
+/* Qualcomm downstream IDs */
+#define RPMH_CXO_PAD_CLK			27
+#define RPMH_CXO_PAD_CLK_A			28
+#define RPMH_SLP_CLK2				29
+#define RPMH_SLP_CLK2_A				30
+
 #endif
