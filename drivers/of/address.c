@@ -328,7 +328,11 @@ static int of_bus_default_flags_match(struct device_node *np)
 
 static int of_bus_default_match(struct device_node *np)
 {
-	return of_property_present(np, "#address-cells");
+	/*
+	 * Our device tree leaves the cells out in some nodes and means those
+	 * of the parent, which is what of_bus_n_addr_cells() returns.
+	 */
+	return true;
 }
 
 /*
