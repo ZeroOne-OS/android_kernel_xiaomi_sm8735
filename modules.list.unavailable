@@ -1,0 +1,58 @@
+# Modules that the device tree or the lists here may name and Linux 7.3 does not
+# build as a module. Device trees filter these out (see device/xiaomi/onyx BoardConfig.mk).
+
+# As on 6.12
+xhci-sideband.ko
+aes-neon-blk.ko
+mem_object.ko
+tmecom-intf.ko
+debugcc-kera.ko
+max31760_fan.ko
+drm_dp_aux_bus.ko
+rust_binder.ko
+
+# Built in on 7.3
+pwrseq-core.ko
+pretimeout_dump.ko
+
+# Gone, renamed or for other hardware in Google's 7.3
+xhci-pci-renesas.ko
+gzvm.ko
+ptp_kvm.ko
+exynos-hvm.ko
+pstore_blk.ko
+pstore_zone.ko
+snd-hda-codec-hdmi.ko
+snd-soc-audio-graph-card.ko
+snd-soc-simple-card-utils.ko
+
+# Not ported: onyx has no SD card and nothing on PCIe, the rest is for debugging
+sdhci-msm.ko
+pci-msm-drv.ko
+pcie-pdc.ko
+mhi_dev_satellite.ko
+clk-scmi.ko
+lt9611uxc.ko
+f_fs_ipc_log.ko
+i3c-master-msm-geni.ko
+coresight.ko
+coresight-tmc.ko
+coresight-funnel.ko
+coresight-replicator.ko
+coresight-stm.ko
+coresight-cti.ko
+coresight-tpdm.ko
+coresight-tpda.ko
+coresight-trace-noc.ko
+coresight-tgu.ko
+coresight-csr.ko
+coresight-dummy.ko
+coresight-remote-etm.ko
+coresight-tmc-sec.ko
+coresight-qmi.ko
+coresight-uetm.ko
+stm_core.ko
+stm_p_ost.ko
+stm_console.ko
+stm_heartbeat.ko
+stm_ftrace.ko
