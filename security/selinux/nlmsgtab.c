@@ -168,12 +168,16 @@ static int nlmsg_perm(u16 nlmsg_type, u32 *perm, const struct nlmsg_perm *tab,
 
 /*
  * The permission a message needed before the netlink_xperm capability, with
- * the two Android had for the interface and the neighbour list. Those are
- * always asked for here, whatever the policy says about them.
+ * the two Android had for the interface and the neighbour list. @plain is set
+ * for a read that never needed more than nlmsg_read.
  */
-int selinux_nlmsg_lookup_old(u16 sclass, u16 nlmsg_type, u32 *perm)
+int selinux_nlmsg_lookup_old(u16 sclass, u16 nlmsg_type, u32 *perm, bool *plain)
 {
-	if (sclass == SECCLASS_NETLINK_ROUTE_SOCKET) {
+	int err;
+
+	*plain = false;
+	switch (sclass) {
+	case SECCLASS_NETLINK_ROUTE_SOCKET:
 		if (nlmsg_type == RTM_GETLINK) {
 			*perm = NETLINK_ROUTE_SOCKET__NLMSG_READPRIV;
 			return 0;
@@ -182,12 +186,16 @@ int selinux_nlmsg_lookup_old(u16 sclass, u16 nlmsg_type, u32 *perm)
 			*perm = NETLINK_ROUTE_SOCKET__NLMSG_GETNEIGH;
 			return 0;
 		}
-		return nlmsg_perm(nlmsg_type, perm, nlmsg_route_perms,
-				  sizeof(nlmsg_route_perms));
+		err = nlmsg_perm(nlmsg_type, perm, nlmsg_route_perms,
+				 sizeof(nlmsg_route_perms));
+		*plain = !err && *perm == NETLINK_ROUTE_SOCKET__NLMSG_READ;
+		return err;
+	case SECCLASS_NETLINK_XFRM_SOCKET:
+		err = nlmsg_perm(nlmsg_type, perm, nlmsg_xfrm_perms,
+				 sizeof(nlmsg_xfrm_perms));
+		*plain = !err && *perm == NETLINK_XFRM_SOCKET__NLMSG_READ;
+		return err;
 	}
-	if (sclass == SECCLASS_NETLINK_XFRM_SOCKET)
-		return nlmsg_perm(nlmsg_type, perm, nlmsg_xfrm_perms,
-				  sizeof(nlmsg_xfrm_perms));
 	return -ENOENT;
 }
 

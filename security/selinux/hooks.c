@@ -6370,6 +6370,7 @@ static int nlmsg_sock_has_extended_perms(struct sock *sk, u32 perms, u16 nlmsg_t
 	struct sk_security_struct *sksec = selinux_sock(sk);
 	struct common_audit_data ad;
 	struct av_decision avd;
+	bool plain;
 	u32 old;
 	u8 driver;
 	u8 xperm;
@@ -6378,15 +6379,18 @@ static int nlmsg_sock_has_extended_perms(struct sock *sk, u32 perms, u16 nlmsg_t
 		return 0;
 
 	/*
-	 * A vendor policy from before netlink_xperm knows only the old
-	 * permissions. A domain without any rule for the new one is checked
-	 * against those, as 6.12 does; one with a rule never gets here.
+	 * A vendor policy from before netlink_xperm names what a domain may do
+	 * with the old permissions only, and the message types the platform
+	 * lists for everybody leave the privileged ones out. So a domain that
+	 * was given the right to write, or to read what Android protects, keeps
+	 * it as on 6.12. Plain reading is left to the message types, unless
+	 * the domain has no rule for them at all.
 	 */
-	if (!selinux_nlmsg_lookup_old(sksec->sclass, nlmsg_type, &old)) {
+	if (!selinux_nlmsg_lookup_old(sksec->sclass, nlmsg_type, &old, &plain)) {
 		avc_has_perm_noaudit(current_sid(), sksec->sid, sksec->sclass,
-				     perms, AVC_STRICT, &avd);
-		if (!(avd.allowed & perms))
-			return sock_has_perm(sk, old);
+				     old, AVC_STRICT, &avd);
+		if ((avd.allowed & old) && (!plain || !(avd.allowed & perms)))
+			return 0;
 	}
 
 	ad.type = LSM_AUDIT_DATA_NLMSGTYPE;
