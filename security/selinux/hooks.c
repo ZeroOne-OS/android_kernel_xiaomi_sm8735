@@ -6369,11 +6369,25 @@ static int nlmsg_sock_has_extended_perms(struct sock *sk, u32 perms, u16 nlmsg_t
 {
 	struct sk_security_struct *sksec = selinux_sock(sk);
 	struct common_audit_data ad;
+	struct av_decision avd;
+	u32 old;
 	u8 driver;
 	u8 xperm;
 
 	if (sock_skip_has_perm(sksec->sid))
 		return 0;
+
+	/*
+	 * A vendor policy from before netlink_xperm knows only the old
+	 * permissions. A domain without any rule for the new one is checked
+	 * against those, as 6.12 does; one with a rule never gets here.
+	 */
+	if (!selinux_nlmsg_lookup_old(sksec->sclass, nlmsg_type, &old)) {
+		avc_has_perm_noaudit(current_sid(), sksec->sid, sksec->sclass,
+				     perms, AVC_STRICT, &avd);
+		if (!(avd.allowed & perms))
+			return sock_has_perm(sk, old);
+	}
 
 	ad.type = LSM_AUDIT_DATA_NLMSGTYPE;
 	ad.u.nlmsg_type = nlmsg_type;

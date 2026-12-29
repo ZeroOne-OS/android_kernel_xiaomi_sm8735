@@ -166,6 +166,31 @@ static int nlmsg_perm(u16 nlmsg_type, u32 *perm, const struct nlmsg_perm *tab,
 	return err;
 }
 
+/*
+ * The permission a message needed before the netlink_xperm capability, with
+ * the two Android had for the interface and the neighbour list. Those are
+ * always asked for here, whatever the policy says about them.
+ */
+int selinux_nlmsg_lookup_old(u16 sclass, u16 nlmsg_type, u32 *perm)
+{
+	if (sclass == SECCLASS_NETLINK_ROUTE_SOCKET) {
+		if (nlmsg_type == RTM_GETLINK) {
+			*perm = NETLINK_ROUTE_SOCKET__NLMSG_READPRIV;
+			return 0;
+		}
+		if (nlmsg_type == RTM_GETNEIGH || nlmsg_type == RTM_GETNEIGHTBL) {
+			*perm = NETLINK_ROUTE_SOCKET__NLMSG_GETNEIGH;
+			return 0;
+		}
+		return nlmsg_perm(nlmsg_type, perm, nlmsg_route_perms,
+				  sizeof(nlmsg_route_perms));
+	}
+	if (sclass == SECCLASS_NETLINK_XFRM_SOCKET)
+		return nlmsg_perm(nlmsg_type, perm, nlmsg_xfrm_perms,
+				  sizeof(nlmsg_xfrm_perms));
+	return -ENOENT;
+}
+
 int selinux_nlmsg_lookup(u16 sclass, u16 nlmsg_type, u32 *perm)
 {
 	/* While it is possible to add a similar permission to other netlink
