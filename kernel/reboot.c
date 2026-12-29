@@ -299,6 +299,15 @@ static void do_kernel_restart_prepare(void)
  */
 void kernel_restart(char *cmd)
 {
+	/*
+	 * ZeroOne lab: Android asks for a restart with a reason such as
+	 * "netd1shot-fail" when a boot step fails. A clean restart leaves no
+	 * kernel log, a panic does. The file systems are already unmounted here.
+	 */
+	if (cmd && (strstr(cmd, "fail") || strstr(cmd, "missing") ||
+		    strstr(cmd, "fatal")))
+		panic("restart asked after a failed boot step: %s", cmd);
+
 	kernel_restart_prepare(cmd);
 	do_kernel_restart_prepare();
 	migrate_to_reboot_cpu();
