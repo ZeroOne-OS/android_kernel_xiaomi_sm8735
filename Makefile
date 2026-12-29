@@ -138,6 +138,19 @@ ifeq ("$(origin MO)", "command line")
   KBUILD_EXTMOD_OUTPUT := $(MO)
 endif
 
+# ZeroOne: a relative M= names the module sources relative to the kernel source and its output relative
+# to O=, as up to 6.6 and on our 6.12. The ROM build passes M= like that, and modules look for the
+# symbols of others at $(M)/../<dep>/Module.symvers under O= (see scripts/Makefile.modpost).
+ifneq ($(sub_make_done),1)
+ifneq ($(KBUILD_EXTMOD),)
+ifeq ($(filter /%,$(KBUILD_EXTMOD))$(KBUILD_EXTMOD_OUTPUT),)
+ifeq ("$(origin O)", "command line")
+  KBUILD_EXTMOD_OUTPUT := $(O)/$(KBUILD_EXTMOD)
+endif
+endif
+endif
+endif
+
 $(if $(word 2, $(KBUILD_EXTMOD)), \
 	$(error building multiple external modules is not supported))
 
@@ -852,7 +865,12 @@ ifndef KBUILD_MIXED_TREE
 # command line.
 # This allow a user to issue only 'make' to build a kernel including modules
 # Defaults to vmlinux, but the arch makefile usually adds further targets
+ifeq ($(KBUILD_EXTMOD),)
 all: vmlinux
+else
+# Some module Makefiles pass their own "all" on
+all: modules
+endif
 endif
 
 # The arch Makefiles can override CC_FLAGS_FTRACE. We may also append it later.

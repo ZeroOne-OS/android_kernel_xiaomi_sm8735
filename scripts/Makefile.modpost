@@ -174,7 +174,9 @@ modpost-args += -i $(objtree)/Module.symvers
 modpost-deps += $(objtree)/Module.symvers
 endif
 
-modpost-args += -e $(addprefix -i , $(sort $(realpath $(wildcard $(KBUILD_EXTRA_SYMBOLS)) $(LAB_EXTRA_SYMBOLS))))
+# ZeroOne: a relative path is relative to O=, as up to 6.6 (the module is built in its own directory now)
+extra-symbols := $(filter /%, $(KBUILD_EXTRA_SYMBOLS)) $(addprefix $(objtree)/, $(filter-out /%, $(KBUILD_EXTRA_SYMBOLS)))
+modpost-args += -e $(addprefix -i , $(sort $(realpath $(wildcard $(extra-symbols)))))
 
 endif # ($(KBUILD_EXTMOD),)
 
