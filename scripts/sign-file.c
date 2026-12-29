@@ -259,13 +259,11 @@ int main(int argc, char **argv)
 		digest_algo = EVP_get_digestbyname(hash_algo);
 		ERR(!digest_algo, "EVP_get_digestbyname");
 
+		/* BoringSSL refuses flags that a call has no use for. */
 		unsigned int flags =
 			CMS_NOCERTS |
 			CMS_NOATTR |
-			CMS_PARTIAL |
 			CMS_BINARY |
-			CMS_DETACHED |
-			CMS_STREAM  |
 			CMS_NOSMIMECAP |
 #ifdef CMS_NO_SIGNING_TIME
 			CMS_NO_SIGNING_TIME |
@@ -284,12 +282,14 @@ int main(int argc, char **argv)
 #endif
 
 		/* Load the signature message from the digest buffer. */
-		cms = CMS_sign(NULL, NULL, NULL, NULL, flags);
+		cms = CMS_sign(NULL, NULL, NULL, NULL,
+			       CMS_NOCERTS | CMS_PARTIAL | CMS_BINARY |
+			       CMS_DETACHED | CMS_STREAM);
 		ERR(!cms, "CMS_sign");
 
 		ERR(!CMS_add1_signer(cms, x509, private_key, digest_algo, flags),
 		    "CMS_add1_signer");
-		ERR(CMS_final(cms, bm, NULL, flags) != 1,
+		ERR(CMS_final(cms, bm, NULL, CMS_NOCERTS | CMS_BINARY) != 1,
 		    "CMS_final");
 
 		if (save_sig) {
