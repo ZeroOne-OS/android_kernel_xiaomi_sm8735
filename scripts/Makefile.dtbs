@@ -120,7 +120,12 @@ endif
 DTC_FLAGS += $(DTC_FLAGS_$(target-stem))
 
 # Set -@ if the target is a base DTB that overlay is applied onto
+ifeq ($(CONFIG_ARCH_QCOM),y)
+# Overlays of other folders and the bootloader refer to the labels of every Qualcomm device tree
+DTC_FLAGS += -@ -q
+else
 DTC_FLAGS += $(if $(filter $(patsubst $(obj)/%,%,$@), $(base-dtb-y)), -@)
+endif
 
 # ANDROID: Allow DTC_INCLUDE to be set by the BUILD_CONFIG. This allows one to
 # compile an out-of-tree device tree.
@@ -139,6 +144,10 @@ quiet_cmd_dtc = DTC $(quiet_dtb_check_tag) $@
 	$(cmd_dtb_check)
 
 $(obj)/%.dtb: $(obj)/%.dts $(DTC) $(DT_TMP_SCHEMA) FORCE
+	$(call if_changed_dep,dtc)
+
+# Qualcomm's device trees keep their overlays in .dts files
+$(obj)/%.dtbo: $(src)/%.dts $(DTC) FORCE
 	$(call if_changed_dep,dtc)
 
 $(obj)/%.dtbo: $(src)/%.dtso $(DTC) FORCE
