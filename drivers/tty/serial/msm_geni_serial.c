@@ -567,6 +567,7 @@ struct msm_geni_serial_port {
 	struct delayed_work wakeup_irq_dwork;
 	struct completion wakeup_comp;
 	atomic_t wakeup_pending_resume;
+	atomic_t tx_voted;
 	atomic_t flush_buffers;
 	struct ktermios *current_termios;
 	bool resuming_from_deep_sleep;
@@ -1854,6 +1855,22 @@ static bool msm_geni_serial_power_voted(struct uart_port *uport)
 {
 	return pm_runtime_enabled(uport->dev) &&
 	       atomic_read(&uport->dev->power.usage_count) > 0;
+}
+
+/*
+ * msm_geni_serial_put_tx_vote() - Release the vote of the running transfer.
+ *
+ * @uport: pointer to uart port
+ *
+ * start_tx() votes for a DMA transfer and either its interrupt or the one who
+ * stops it releases the vote. Both can happen, so only the first one counts.
+ */
+static void msm_geni_serial_put_tx_vote(struct uart_port *uport)
+{
+	struct msm_geni_serial_port *port = GET_DEV_PORT(uport);
+
+	if (atomic_xchg(&port->tx_voted, 0))
+		msm_geni_serial_power_off(uport);
 }
 
 static int msm_geni_serial_poll_bit(struct uart_port *uport,
@@ -3337,11 +3354,15 @@ static void msm_geni_serial_start_tx(struct uart_port *uport)
 	/*
 	 * If flush has been triggered earlier from userspace and port is
 	 * still active(not yet closed) then reset the flush_buffers flag.
+	 * If the flushed transfer still waits for its interrupt, that one does it.
 	 */
-	if (atomic_read(&msm_port->flush_buffers))
+	if (atomic_read(&msm_port->flush_buffers) &&
+	    !(msm_port->xfer_mode == GENI_SE_DMA && msm_port->tx_dma))
 		atomic_set(&msm_port->flush_buffers, 0);
 
 	if (msm_port->xfer_mode == GENI_SE_FIFO) {
+		if (!uart_console(uport))
+			atomic_set(&msm_port->tx_voted, 1);
 		geni_status = geni_read_reg(uport->membase,
 						  SE_GENI_STATUS);
 		if (geni_status & M_GENI_CMD_ACTIVE)
@@ -3370,11 +3391,13 @@ static void msm_geni_serial_start_tx(struct uart_port *uport)
 			msm_port->uart_kpi_tx[msm_port->kpi_idx].xfer_req_sw.time_stamp =
 									sched_clock();
 		}
-		if (msm_geni_serial_prep_dma_tx(uport) == -EPERM) {
+		/* Without a transfer no interrupt would release the vote */
+		if (msm_geni_serial_prep_dma_tx(uport)) {
 			UART_LOG_DBG(msm_port->ipc_log_tx, uport->dev, "%s: tx_en=0,\n",
 				     __func__);
 			goto exit_start_tx;
 		}
+		atomic_set(&msm_port->tx_voted, 1);
 	} else if (msm_port->xfer_mode == GENI_GPI_DMA) {
 		if (msm_port->tx_dma || msm_port->split_dma_tre.immediate_dma_in_progress)
 			goto check_flow_ctrl;
@@ -3504,7 +3527,7 @@ static void stop_tx_sequencer(struct uart_port *uport)
 	 */
 	if (!uart_console(uport)) {
 		UART_LOG_DBG(port->ipc_log_misc, uport->dev, "%s:Removing vote\n", __func__);
-		msm_geni_serial_power_off(uport);
+		msm_geni_serial_put_tx_vote(uport);
 	}
 
 	geni_status = geni_read_reg(uport->membase, SE_GENI_STATUS);
@@ -4192,7 +4215,13 @@ static int msm_geni_serial_handle_dma_tx(struct uart_port *uport)
 	struct msm_geni_serial_port *msm_port = GET_DEV_PORT(uport);
 	struct tty_port *tport = &uport->state->port;
 
-	uart_xmit_advance(uport, msm_port->xmit_size);
+	/*
+	 * If the buffer was flushed after the transfer was done and before this
+	 * interrupt, what it sent is not in there any more: advancing would leave
+	 * an empty buffer with a negative length, or skip new data.
+	 */
+	if (!atomic_xchg(&msm_port->flush_buffers, 0))
+		uart_xmit_advance(uport, msm_port->xmit_size);
 	if (msm_port->tx_dma && !msm_port->split_dma_tre.immediate_dma_in_progress)
 		geni_se_tx_dma_unprep(&msm_port->se, msm_port->tx_dma, msm_port->xmit_size);
 
@@ -4206,9 +4235,7 @@ static int msm_geni_serial_handle_dma_tx(struct uart_port *uport)
 
 	msm_port->xmit_size = 0;
 
-	if (!kfifo_is_empty(&tport->xmit_fifo))
-		msm_geni_serial_prep_dma_tx(uport);
-	else {
+	if (kfifo_is_empty(&tport->xmit_fifo) || msm_geni_serial_prep_dma_tx(uport)) {
 		/*
 		 * This will balance out the power vote put in during start_tx
 		 * allowing the device to suspend.
@@ -4216,7 +4243,7 @@ static int msm_geni_serial_handle_dma_tx(struct uart_port *uport)
 		if (!uart_console(uport)) {
 			UART_LOG_DBG(msm_port->ipc_log_misc, uport->dev,
 				"%s.Tx sent out, Power off\n", __func__);
-			msm_geni_serial_power_off(uport);
+			msm_geni_serial_put_tx_vote(uport);
 		}
 		uart_write_wakeup(uport);
 	}
@@ -4833,7 +4860,9 @@ static void msm_geni_serial_shutdown(struct uart_port *uport)
 		if (msm_port->pm_auto_suspend_disable)
 			disable_irq(uport->irq);
 
-		votes = (self_vote ? 1 : 0) + msm_port->ioctl_count;
+		/* A transfer that was done but not yet handled still has its vote */
+		votes = (self_vote ? 1 : 0) + msm_port->ioctl_count +
+			atomic_xchg(&msm_port->tx_voted, 0);
 		if (msm_port->ioctl_count) {
 			UART_LOG_DBG(msm_port->ipc_log_pwr, uport->dev,
 				     "%s: IOCTL vote present. Resetting ioctl count\n", __func__);
@@ -5111,6 +5140,20 @@ static int msm_geni_serial_startup(struct uart_port *uport)
 			dev_err(uport->dev, "%s: clocks are off, resources_on failed earlier\n",
 				__func__);
 			return -EIO;
+		}
+
+		/*
+		 * shutdown() leaves the pins in the shutdown state. If someone
+		 * else still had a vote then, the port never suspended, there is
+		 * no runtime_resume() now and the pins would stay off: writes
+		 * succeed, but nothing reaches the other side.
+		 */
+		ret = pinctrl_select_state(msm_port->serial_rsc.geni_pinctrl,
+					   msm_port->serial_rsc.geni_gpio_active);
+		if (ret) {
+			dev_err(uport->dev, "%s: Failed to select the active pins %d\n",
+				__func__, ret);
+			goto exit_startup;
 		}
 	}
 
@@ -6438,6 +6481,7 @@ static int msm_geni_serial_port_init(struct platform_device *pdev,
 
 	init_completion(&dev_port->wakeup_comp);
 	atomic_set(&dev_port->wakeup_pending_resume, 0);
+	atomic_set(&dev_port->tx_voted, 0);
 	platform_set_drvdata(pdev, dev_port);
 
 	/*
