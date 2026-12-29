@@ -46,7 +46,7 @@ config GPIOLIB_IRQCHIP
 	bool
 
 config GPIO_SHARED
-	def_bool y
+	bool "Share GPIOs between devices through proxies"
 	depends on HAVE_SHARED_GPIOS || COMPILE_TEST
 	select AUXILIARY_BUS
 
