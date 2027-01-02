@@ -530,7 +530,7 @@ config QCOM_SMMU_IRGN0_ERRATA
 
 config QCOM_SMMU_V2_V3_DISPATCHER
        tristate "SMMUv2/3 nesting support in pKVM"
-       default m
+       default n
        help
          When enabled, pKVM will implement SMMUv2/3 nesting emulating the host access to
          command queue and STEs and attach a stage-2 page table to match the host page
